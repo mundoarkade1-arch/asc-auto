@@ -67,4 +67,23 @@ class CaptureInstrumentedTest {
             assertTrue(zip.getEntry("README.txt") != null)
         }
     }
+
+    @Test
+    fun sessionCanStartWithoutDevicesAndDedupeEvents() {
+        val session = repository.startSession(20_000, 200)
+        val event = CaptureEvent(
+            sessionId = session.id,
+            wallTimeMs = 20_100,
+            monotonicNs = 210,
+            component = "USB",
+            severity = "INFO",
+            eventType = "USB_NO_DEVICES_VISIBLE",
+            detailsJson = "{}"
+        )
+        val first = repository.recordEventDeduplicated(event, 1_000)
+        val duplicate = repository.recordEventDeduplicated(event, 1_000)
+        assertTrue(first > 0)
+        assertEquals(-1, duplicate)
+        assertEquals(2, repository.eventCount(session.id))
+    }
 }

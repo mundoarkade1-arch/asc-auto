@@ -18,6 +18,8 @@ import androidx.core.content.ContextCompat
 import com.ascauto.app.R
 import com.ascauto.app.capture.HomologationCaptureActivity
 import org.json.JSONObject
+import android.os.Handler
+import android.os.Looper
 
 class CaptureService : Service() {
     companion object {
@@ -31,6 +33,15 @@ class CaptureService : Service() {
 
     private lateinit var repository: CaptureRepository
     private var activeSession: CaptureSession? = null
+    private val handler = Handler(Looper.getMainLooper())
+    private val observedPermissions = mutableMapOf<Int, Boolean>()
+    private var finishing = false
+    private val usbPoll = object : Runnable {
+        override fun run() {
+            pollUsbState()
+            handler.postDelayed(this, 1500)
+        }
+    }
 
     private val usbReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -65,17 +76,20 @@ class CaptureService : Service() {
             addAction(ACTION_USB_PERMISSION)
         }
         ContextCompat.registerReceiver(this, usbReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        handler.post(usbPoll)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         activeSession = repository.activeSession()
         when (intent?.action) {
             ACTION_START -> {
+                finishing = false
                 activeSession?.takeIf { it.endedAtMs == null } ?: repository.startSession().also {
                     activeSession = it
                 }
                 startForeground(3001, notification("Captura em andamento"))
                 recordSystemSnapshot("SESSION_START_REQUESTED")
+                recordVisibleUsbSnapshot()
             }
             ACTION_PAUSE -> {
                 activeSession?.let {
@@ -96,6 +110,7 @@ class CaptureService : Service() {
             }
             ACTION_FINISH -> {
                 activeSession?.let {
+                    finishing = true
                     repository.finishSession(it)
                     activeSession = null
                     recordSystemSnapshot("SESSION_FINISHED")
@@ -111,6 +126,23 @@ class CaptureService : Service() {
     }
 
     override fun onDestroy() {
+        handler.removeCallbacks(usbPoll)
+        if (!finishing) {
+            activeSession?.let {
+                repository.recordEventDeduplicated(CaptureEvent(
+                    sessionId = it.id,
+                    wallTimeMs = System.currentTimeMillis(),
+                    monotonicNs = SystemClock.elapsedRealtimeNanos(),
+                    component = "CAPTURE",
+                    severity = "WARNING",
+                    eventType = "SESSION_SERVICE_INTERRUPTED",
+                    detailsJson = JSONObject()
+                        .put("reason", "SERVICE_DESTROYED")
+                        .put("sessionState", it.state)
+                        .toString()
+                ))
+            }
+        }
         try {
             unregisterReceiver(usbReceiver)
         } catch (_: IllegalArgumentException) {
@@ -149,11 +181,14 @@ class CaptureService : Service() {
     private fun recordSystemSnapshot(eventType: String) {
         val session = activeSession ?: return
         val usbManager = getSystemService(USB_SERVICE) as UsbManager
+        val androidAuto = AndroidAutoPackageInspector.inspect(this)
         val details = JSONObject()
             .put("usbDeviceCount", usbManager.deviceList.size)
             .put("androidRelease", Build.VERSION.RELEASE)
             .put("apiLevel", Build.VERSION.SDK_INT)
-            .put("androidAutoInstalled", isPackageInstalled("com.google.android.projection.gearhead"))
+            .put("androidAutoStatus", androidAuto.status.name)
+            .put("androidAutoVisibleToApp", androidAuto.visibleToApp)
+            .put("androidAutoDetail", androidAuto.detail)
             .put("captureService", "FOREGROUND_CONNECTED_DEVICE")
         repository.recordEvent(CaptureEvent(
             sessionId = session.id, wallTimeMs = System.currentTimeMillis(),
@@ -163,8 +198,11 @@ class CaptureService : Service() {
     }
 
     private fun recordAndroidAutoObservation(context: Context, session: CaptureSession) {
+        val androidAuto = AndroidAutoPackageInspector.inspect(context)
         val details = JSONObject()
-            .put("androidAutoPackagePresent", isPackageInstalled("com.google.android.projection.gearhead"))
+            .put("androidAutoStatus", androidAuto.status.name)
+            .put("androidAutoVisibleToApp", androidAuto.visibleToApp)
+            .put("androidAutoDetail", androidAuto.detail)
             .put("applicationObservedPackageState", "PUBLIC_API_PACKAGE_LOOKUP")
             .put("internalAndroidAutoStateAccessible", false)
             .put("usbEventNearAttempt", true)
@@ -176,10 +214,60 @@ class CaptureService : Service() {
         ))
     }
 
-    private fun isPackageInstalled(packageName: String): Boolean = try {
-        packageManager.getPackageInfo(packageName, 0)
-        true
-    } catch (_: Exception) {
-        false
+    private fun recordVisibleUsbSnapshot() {
+        val session = activeSession ?: return
+        val usbManager = getSystemService(USB_SERVICE) as UsbManager
+        if (usbManager.deviceList.isEmpty()) {
+            repository.recordEventDeduplicated(CaptureEvent(
+                sessionId = session.id,
+                wallTimeMs = System.currentTimeMillis(),
+                monotonicNs = SystemClock.elapsedRealtimeNanos(),
+                component = "USB",
+                severity = "INFO",
+                eventType = "USB_NO_DEVICES_VISIBLE",
+                detailsJson = JSONObject()
+                    .put("meaning", "No USB Host device returned by UsbManager at snapshot time")
+                    .put("notProof", "This does not prove that no device was connected during the session")
+                    .toString()
+            ))
+        } else {
+            usbManager.deviceList.values.forEach { device ->
+                UsbCaptureCollector.recordAttached(this, repository, session, device)
+                observedPermissions[device.deviceId] = usbManager.hasPermission(device)
+            }
+        }
     }
+
+    private fun pollUsbState() {
+        val session = activeSession?.takeIf { it.endedAtMs == null } ?: return
+        val usbManager = getSystemService(USB_SERVICE) as UsbManager
+        val current = mutableMapOf<Int, Boolean>()
+        usbManager.deviceList.values.forEach { device ->
+            val granted = usbManager.hasPermission(device)
+            current[device.deviceId] = granted
+            val previous = observedPermissions[device.deviceId]
+            if (previous == null) {
+                UsbCaptureCollector.recordAttached(this, repository, session, device)
+            } else if (previous != granted) {
+                UsbCaptureCollector.recordPermission(this, repository, session, device, granted)
+            }
+        }
+        observedPermissions.keys.filter { it !in current }.forEach { deviceId ->
+            repository.recordEventDeduplicated(CaptureEvent(
+                sessionId = session.id,
+                wallTimeMs = System.currentTimeMillis(),
+                monotonicNs = SystemClock.elapsedRealtimeNanos(),
+                component = "USB",
+                severity = "WARNING",
+                eventType = "USB_DEVICE_NOT_VISIBLE_AFTER_CONNECTION",
+                detailsJson = JSONObject()
+                    .put("deviceId", deviceId)
+                    .put("meaning", "Previously visible device disappeared from UsbManager")
+                    .toString()
+            ))
+        }
+        observedPermissions.clear()
+        observedPermissions.putAll(current)
+    }
+
 }

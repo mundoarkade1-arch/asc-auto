@@ -37,3 +37,12 @@
 - Correcao definitiva do FileProvider para arquivos em cache.
 - Salvamento permanente por ACTION_CREATE_DOCUMENT.
 - Compartilhamento direto e historico persistente de relatorios.
+
+## 0.1.6 - branch de auditoria USB
+- Monitoramento periodico de dispositivos USB visiveis.
+- Snapshot inicial do UsbManager ao iniciar a captura.
+- Deteccao deduplicada de anexacao, desconexao e permissao.
+- Registro de configuracoes e interfaces USB.
+- Consulta Android Auto limitada a packageName especifico e queries.
+- Distincao entre pacote visivel, nao encontrado e consulta inconclusiva.
+- Resumo de homologacao com estados executado, observado e inconclusivo.

@@ -3,12 +3,41 @@ package com.ascauto.app.usb
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
+import android.os.Build
 import com.ascauto.app.MainActivity
+import com.ascauto.app.capture.CaptureRepository
+import com.ascauto.app.capture.CaptureService
+import com.ascauto.app.capture.UsbCaptureCollector
 import com.ascauto.app.diagnostics.DiagnosticsStore
 
 class UsbConnectionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        val repository = CaptureRepository(context)
+        val session = repository.activeSession()
+        val device = if (Build.VERSION.SDK_INT >= 33) {
+            intent.getParcelableExtra(UsbManager.EXTRA_DEVICE, UsbDevice::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            intent.getParcelableExtra<UsbDevice>(UsbManager.EXTRA_DEVICE)
+        }
+        if (session != null) {
+            when (intent.action) {
+                UsbManager.ACTION_USB_DEVICE_ATTACHED ->
+                    UsbCaptureCollector.recordAttached(context, repository, session, device)
+                UsbManager.ACTION_USB_DEVICE_DETACHED ->
+                    UsbCaptureCollector.recordDetached(context, repository, session, device)
+            }
+            if (intent.action == UsbManager.ACTION_USB_DEVICE_ATTACHED) {
+                context.startForegroundService(
+                    Intent(context, CaptureService::class.java)
+                        .setAction(CaptureService.ACTION_START)
+                )
+            }
+        }
+        repository.close()
+
         when (intent.action) {
             UsbManager.ACTION_USB_DEVICE_ATTACHED ->
                 if (context.getSharedPreferences("asc_usb", Context.MODE_PRIVATE)

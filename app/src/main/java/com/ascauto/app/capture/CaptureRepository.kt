@@ -88,6 +88,26 @@ class CaptureRepository(context: Context) {
         return database.writableDatabase.insertOrThrow("events", null, values)
     }
 
+    fun recordEventDeduplicated(event: CaptureEvent, windowMs: Long = 1_000): Long {
+        val cursor = database.readableDatabase.rawQuery(
+            """
+            SELECT wall_time_ms FROM events
+            WHERE session_id=? AND component=? AND event_type=? AND details_json=?
+            ORDER BY monotonic_ns DESC LIMIT 1
+            """.trimIndent(),
+            arrayOf(
+                event.sessionId.toString(),
+                event.component,
+                event.eventType,
+                event.detailsJson
+            )
+        )
+        val duplicate = cursor.use {
+            it.moveToFirst() && kotlin.math.abs(it.getLong(0) - event.wallTimeMs) <= windowMs
+        }
+        return if (duplicate) -1 else recordEvent(event)
+    }
+
     fun recordDevice(sessionId: Long, observedAtMs: Long, deviceName: String?, vendorId: Int?,
                       productId: Int?, deviceClass: Int?, deviceSubclass: Int?, interfaceCount: Int?,
                       descriptorJson: JSONObject) {

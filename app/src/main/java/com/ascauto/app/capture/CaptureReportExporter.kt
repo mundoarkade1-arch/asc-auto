@@ -70,8 +70,24 @@ object CaptureReportExporter {
                 .put("apiLevel", Build.VERSION.SDK_INT)
                 .put("appPackage", context.packageName)
                 .put("appVersion", context.packageManager.getPackageInfo(context.packageName, 0).versionName)
-                .put("androidAutoInstalled",
-                    isPackagePresent(context, "com.google.android.projection.gearhead"))
+            val androidAuto = AndroidAutoPackageInspector.inspect(context)
+            sessionInfo
+                .put("androidAutoStatus", androidAuto.status.name)
+                .put("androidAutoVisibleToApp", androidAuto.visibleToApp)
+                .put("androidAutoDetail", androidAuto.detail)
+                .put("androidAutoInstalledLegacy",
+                    androidAuto.status == AndroidAutoPackageInspector.Status.INSTALLED_AND_VISIBLE)
+                .put("homologationSummary", JSONObject()
+                    .put("usbCaptureTest", "EXECUTADO")
+                    .put("usbCaptureResult",
+                        if (usbManager.deviceList.isEmpty() &&
+                            persistedDevices.length() == 0)
+                            "INCONCLUSIVO"
+                        else "OBSERVADO")
+                    .put("kinupConnectionTest", "NAO_REALIZADO")
+                    .put("kinupCompatibility", "INCONCLUSIVA")
+                    .put("androidAutoPackageTest", androidAuto.status.name)
+                    .put("androidAutoProtocolTest", "NAO_REALIZADO"))
                 .put("collectionLimitations", JSONArray()
                     .put("Common applications do not have unrestricted Logcat access.")
                     .put("Android Auto internal SSL/authentication state is not exposed by public APIs.")
@@ -91,7 +107,9 @@ object CaptureReportExporter {
                 appendLine("USB devices currently visible: ${usbManager.deviceList.size}")
                 appendLine("USB Host feature: ${context.packageManager.hasSystemFeature("android.hardware.usb.host")}")
                 appendLine("USB Accessory feature: ${context.packageManager.hasSystemFeature("android.hardware.usb.accessory")}")
-                appendLine("Android Auto public package found: ${isPackagePresent(context, "com.google.android.projection.gearhead")}")
+                appendLine("Android Auto package status: ${androidAuto.status.name}")
+                appendLine("Android Auto visible to app: ${androidAuto.visibleToApp}")
+                appendLine("Android Auto detail: ${androidAuto.detail}")
             }
 
             val errors = buildString {

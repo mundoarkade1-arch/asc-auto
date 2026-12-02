@@ -79,4 +79,16 @@ class CaptureTest {
         assertTrue(xml.contains("android:foregroundServiceType=\"specialUse\""))
         assertTrue(xml.contains("android.permission.FOREGROUND_SERVICE_SPECIAL_USE"))
     }
+
+    @Test
+    fun androidAutoPackageResultDistinguishesNotVisibleAndInconclusive() {
+        assertEquals(
+            AndroidAutoPackageInspector.Status.NOT_INSTALLED_OR_NOT_VISIBLE,
+            AndroidAutoPackageInspector.Status.valueOf("NOT_INSTALLED_OR_NOT_VISIBLE")
+        )
+        assertEquals(
+            AndroidAutoPackageInspector.Status.QUERY_INCONCLUSIVE,
+            AndroidAutoPackageInspector.Status.valueOf("QUERY_INCONCLUSIVE")
+        )
+    }
 }

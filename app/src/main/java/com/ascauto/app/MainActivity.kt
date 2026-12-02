@@ -22,6 +22,9 @@ import com.ascauto.app.usb.UsbDeviceFormatter
 import com.ascauto.app.update.UpdateActivity
 import com.ascauto.app.update.UpdateChecker
 import com.ascauto.app.usb.UsbConnectionManager
+import com.ascauto.app.capture.CaptureRepository
+import com.ascauto.app.capture.UsbCaptureCollector
+import com.ascauto.app.capture.CaptureService
 import com.ascauto.app.capture.HomologationCaptureActivity
 import java.util.concurrent.Executors
 
@@ -39,7 +42,8 @@ class MainActivity : AppCompatActivity() {
             when (intent.action) {
                 UsbManager.ACTION_USB_DEVICE_ATTACHED,
                 UsbManager.ACTION_USB_DEVICE_DETACHED,
-                ACTION_USB_PERMISSION -> refreshUsbState()
+                ACTION_USB_PERMISSION,
+                CaptureService.ACTION_USB_PERMISSION -> refreshUsbState()
             }
         }
     }
@@ -65,6 +69,7 @@ class MainActivity : AppCompatActivity() {
             addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED)
             addAction(UsbManager.ACTION_USB_DEVICE_DETACHED)
             addAction(ACTION_USB_PERMISSION)
+            addAction(CaptureService.ACTION_USB_PERMISSION)
         }
         ContextCompat.registerReceiver(this, usbReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
         refreshUsbState()
@@ -180,10 +185,15 @@ class MainActivity : AppCompatActivity() {
 
     private fun requestPermission(device: UsbDevice) {
         val flags = if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
+        val captureRepository = CaptureRepository(this)
+        captureRepository.activeSession()?.let {
+            UsbCaptureCollector.recordPermissionRequested(this, captureRepository, it, device)
+        }
+        captureRepository.close()
         val permissionIntent = PendingIntent.getBroadcast(
             this,
             0,
-            Intent(ACTION_USB_PERMISSION).setPackage(packageName),
+            Intent(CaptureService.ACTION_USB_PERMISSION).setPackage(packageName),
             flags
         )
         usbManager.requestPermission(device, permissionIntent)

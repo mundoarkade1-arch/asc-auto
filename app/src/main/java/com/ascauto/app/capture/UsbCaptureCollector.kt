@@ -20,7 +20,7 @@ object UsbCaptureCollector {
             .put("hasPermission", permission)
             .put("descriptor", deviceJson)
             .put("reportedExtraPermission", extraPermission)
-        repository.recordEvent(CaptureEvent(
+        repository.recordEventDeduplicated(CaptureEvent(
             sessionId = session.id, wallTimeMs = now, monotonicNs = monotonic,
             component = "USB", severity = "INFO", eventType = "USB_DEVICE_ATTACHED",
             detailsJson = details.toString()
@@ -41,7 +41,7 @@ object UsbCaptureCollector {
             .put("deviceName", device?.deviceName)
             .put("vendorId", device?.vendorId)
             .put("productId", device?.productId)
-        repository.recordEvent(CaptureEvent(
+        repository.recordEventDeduplicated(CaptureEvent(
             sessionId = session.id, wallTimeMs = now, monotonicNs = SystemClock.elapsedRealtimeNanos(),
             component = "USB", severity = "WARNING", eventType = "USB_DEVICE_DETACHED",
             detailsJson = details.toString()
@@ -56,11 +56,27 @@ object UsbCaptureCollector {
             .put("vendorId", device?.vendorId)
             .put("productId", device?.productId)
             .put("granted", granted)
-        repository.recordEvent(CaptureEvent(
+        repository.recordEventDeduplicated(CaptureEvent(
             sessionId = session.id, wallTimeMs = now, monotonicNs = SystemClock.elapsedRealtimeNanos(),
             component = "USB_PERMISSION", severity = if (granted) "INFO" else "WARNING",
             eventType = if (granted) "USB_PERMISSION_GRANTED" else "USB_PERMISSION_DENIED",
             detailsJson = details.toString()
+        ))
+    }
+
+    fun recordPermissionRequested(context: Context, repository: CaptureRepository,
+                                  session: CaptureSession, device: UsbDevice) {
+        val now = System.currentTimeMillis()
+        val details = JSONObject()
+            .put("deviceName", device.deviceName)
+            .put("vendorId", device.vendorId)
+            .put("productId", device.productId)
+            .put("requested", true)
+        repository.recordEventDeduplicated(CaptureEvent(
+            sessionId = session.id, wallTimeMs = now,
+            monotonicNs = SystemClock.elapsedRealtimeNanos(),
+            component = "USB_PERMISSION", severity = "INFO",
+            eventType = "USB_PERMISSION_REQUESTED", detailsJson = details.toString()
         ))
     }
 
@@ -80,6 +96,29 @@ object UsbCaptureCollector {
         root.put("deviceSubclass", device.deviceSubclass)
         root.put("deviceProtocol", device.deviceProtocol)
         root.put("interfaceCount", device.interfaceCount)
+        root.put("configurationCount", try {
+            device.configurationCount
+        } catch (_: Exception) {
+            JSONObject.NULL
+        })
+        val configurations = JSONArray()
+        val configurationCount = try { device.configurationCount } catch (_: Exception) { 0 }
+        for (configurationIndex in 0 until configurationCount) {
+            val configuration = try {
+                device.getConfiguration(configurationIndex)
+            } catch (_: Exception) {
+                null
+            }
+            if (configuration != null) {
+                configurations.put(JSONObject()
+                    .put("id", configuration.id)
+                    .put("name", configuration.name ?: JSONObject.NULL)
+                    .put("interfaceCount", configuration.interfaceCount)
+                    .put("isSelfPowered", configuration.isSelfPowered)
+                    .put("isRemoteWakeup", configuration.isRemoteWakeup))
+            }
+        }
+        root.put("configurations", configurations)
         val interfaces = JSONArray()
         for (interfaceIndex in 0 until device.interfaceCount) {
             val usbInterface = device.getInterface(interfaceIndex)

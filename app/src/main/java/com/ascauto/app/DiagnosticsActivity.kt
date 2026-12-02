@@ -20,6 +20,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import com.ascauto.app.reports.ReportExportManager
 import com.ascauto.app.reports.ReportHistoryStore
 import com.ascauto.app.reports.ReportHistoryActivity
+import com.ascauto.app.capture.AndroidAutoPackageInspector
 
 class DiagnosticsActivity : AppCompatActivity() {
     private lateinit var binding: ActivityDiagnosticsBinding
@@ -96,9 +97,12 @@ class DiagnosticsActivity : AppCompatActivity() {
                     if (permission) "concedida" else "pendente"
             )
         }
-        addResult("ANDROID_AUTO_INSTALLED", isPackageInstalled("com.google.android.projection.gearhead"),
-            if (isPackageInstalled("com.google.android.projection.gearhead"))
-                "Android Auto encontrado" else "Android Auto nao instalado ou oculto")
+        val androidAuto = AndroidAutoPackageInspector.inspect(this)
+        addResult(
+            "ANDROID_AUTO_PACKAGE",
+            androidAuto.status == AndroidAutoPackageInspector.Status.INSTALLED_AND_VISIBLE,
+            "Status=${androidAuto.status.name}; visivel=${androidAuto.visibleToApp}; ${androidAuto.detail}"
+        )
         addResult("NOTIFICATIONS", Build.VERSION.SDK_INT < 33 ||
             checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
             PackageManager.PERMISSION_GRANTED,
