@@ -148,7 +148,9 @@ The report intentionally does not contain private keys, passwords or tokens.
     }
 
     fun durationMs(session: CaptureSession): Long {
-        val end = session.endedAtMs ?: System.currentTimeMillis()
+        val end = session.endedAtMs
+            ?: if (session.state == "PAUSED") session.pausedAtMs ?: System.currentTimeMillis()
+            else System.currentTimeMillis()
         return (end - session.startedAtMs - session.accumulatedPausedMs).coerceAtLeast(0)
     }
 

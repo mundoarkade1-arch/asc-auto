@@ -139,7 +139,7 @@ class CaptureRepository(context: Context) {
             while (it.moveToNext()) {
                 val row = JSONObject()
                 row.put("observedAtMs", it.getLong(0))
-                row.put("deviceName", it.getString(1))
+                row.put("deviceName", if (it.isNull(1)) JSONObject.NULL else it.getString(1))
                 row.put("vendorId", it.getInt(2))
                 row.put("productId", it.getInt(3))
                 row.put("deviceClass", it.getInt(4))

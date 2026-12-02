@@ -27,3 +27,8 @@
 
 ## 0.1.3
 - Sistema completo de captura offline de homologacao USB.
+
+## 0.1.4
+- Correcao da duracao durante pausa ativa.
+- Evitado registro duplicado entre receptores USB.
+- Correcao da subclassificacao persistida de dispositivos.

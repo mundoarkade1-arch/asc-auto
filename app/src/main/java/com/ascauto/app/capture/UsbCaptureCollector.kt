@@ -29,7 +29,7 @@ object UsbCaptureCollector {
             repository.recordDevice(
                 session.id, now, device.deviceName,
                 device.vendorId, device.productId, device.deviceClass,
-                device.deviceProtocol, device.interfaceCount, deviceJson
+                device.deviceSubclass, device.interfaceCount, deviceJson
             )
         }
     }

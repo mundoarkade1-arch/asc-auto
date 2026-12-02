@@ -48,6 +48,19 @@ class CaptureTest {
     }
 
     @Test
+    fun activePauseStopsDurationAtPauseTime() {
+        val session = CaptureSession(
+            id = 1,
+            startedAtMs = 1_000,
+            endedAtMs = null,
+            state = "PAUSED",
+            pausedAtMs = 6_000,
+            accumulatedPausedMs = 500
+        )
+        assertEquals(4_500, CaptureReportExporter.durationMs(session))
+    }
+
+    @Test
     fun captureSessionStatesAreExplicit() {
         assertTrue(CaptureSession(1, 1, null, "RUNNING").state == "RUNNING")
         assertTrue(CaptureSession(1, 1, null, "PAUSED").state == "PAUSED")
