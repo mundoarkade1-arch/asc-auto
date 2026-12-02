@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="#101317"
@@ -11,5 +12,35 @@
     <TextView android:id="@+id/diagnosticLog" android:layout_width="match_parent"
         android:layout_height="0dp" android:layout_weight="1" android:layout_marginTop="16dp"
         android:background="#161A1F" android:padding="16dp"
-        android:textColor="#C8D0DA" android:fontFamily="monospace"/>
+        android:textColor="#C8D0DA" android:fontFamily="monospace"
+        android:scrollbars="vertical"/>
+    <CheckBox
+        android:id="@+id/autoStartUsb"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:text="Abrir ASC Auto ao detectar USB"
+        android:textColor="#F4F7FB"/>
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:orientation="horizontal">
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/refreshDiagnostics"
+            style="@style/Widget.Material3.Button.TonalButton"
+            android:layout_width="0dp"
+            android:layout_height="64dp"
+            android:layout_weight="1"
+            android:text="Atualizar"
+            app:cornerRadius="16dp"/>
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/exportDiagnostics"
+            android:layout_width="0dp"
+            android:layout_height="64dp"
+            android:layout_marginStart="12dp"
+            android:layout_weight="1"
+            android:text="Exportar relatorio"
+            app:cornerRadius="16dp"/>
+    </LinearLayout>
 </LinearLayout>

@@ -8,7 +8,7 @@ O workflow nao cria uma Release para:
 - versionCode igual ou inferior ao publicado.
 - Falha de testes, lint, compilacao ou assinatura.
 
-A versao atual usa `versionName=0.1.1` e `versionCode=2`.
+A versao atual usa `versionName=0.1.2` e `versionCode=3`.
 
 ## Metadados
 A URL usada pelo aplicativo e:

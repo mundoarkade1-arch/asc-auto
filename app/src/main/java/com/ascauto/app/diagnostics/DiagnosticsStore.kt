@@ -22,4 +22,7 @@ object DiagnosticsStore {
     @Synchronized
     fun entries(): String =
         if (entries.isEmpty()) "Nenhum evento registrado." else entries.joinToString("\n")
+
+    @Synchronized
+    fun snapshot(): List<String> = entries.toList()
 }

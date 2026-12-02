@@ -12,3 +12,9 @@
 - Download privado, verificacao SHA-256 e validacao de pacote.
 - Tela de atualizacoes e notificacao de novas versoes.
 - Publicacao automatica de latest.json e APK release.
+
+## 0.1.2
+- Correcao do crash da tela Diagnostico.
+- Relatorio tecnico exportavel.
+- Inspecao real de interfaces e endpoints USB.
+- Reconhecimento automatico opcional ao conectar USB.

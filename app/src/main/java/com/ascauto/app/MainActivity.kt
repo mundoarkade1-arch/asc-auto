@@ -21,6 +21,7 @@ import com.ascauto.app.diagnostics.DiagnosticsStore
 import com.ascauto.app.usb.UsbDeviceFormatter
 import com.ascauto.app.update.UpdateActivity
 import com.ascauto.app.update.UpdateChecker
+import com.ascauto.app.usb.UsbConnectionManager
 import java.util.concurrent.Executors
 
 class MainActivity : AppCompatActivity() {
@@ -163,6 +164,10 @@ class MainActivity : AppCompatActivity() {
             DiagnosticsStore.add(description)
             if (!usbManager.hasPermission(device)) {
                 requestPermission(device)
+            } else {
+                val inspection = UsbConnectionManager.inspect(this, device)
+                descriptions[descriptions.lastIndex] =
+                    "${descriptions.last()}\n${inspection.message}"
             }
         }
         binding.connectionStatus.text = "${devices.size} dispositivo(s)"
@@ -191,7 +196,10 @@ class MainActivity : AppCompatActivity() {
 
         val details = devices.values.joinToString("\n\n") { device ->
             val permission = if (usbManager.hasPermission(device)) "permitido" else "aguardando"
-            "${UsbDeviceFormatter.format(device)}\nPermissao: $permission"
+            val inspection = if (usbManager.hasPermission(device)) {
+                "\n${UsbConnectionManager.inspect(this, device).message}"
+            } else ""
+            "${UsbDeviceFormatter.format(device)}\nPermissao: $permission$inspection"
         }
         binding.connectionStatus.text =
             if (devices.values.any { usbManager.hasPermission(it) }) "Permissao concedida" else "Permissao pendente"
