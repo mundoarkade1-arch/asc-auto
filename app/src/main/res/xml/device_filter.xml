@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Empty by design: enumerate devices and allow permission explicitly. -->
+    <usb-device />
+</resources>

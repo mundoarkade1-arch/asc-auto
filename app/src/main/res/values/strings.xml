@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ASC Auto</string>
+    <string name="usb_scan">Escanear USB</string>
+    <string name="diagnostics">Diagnostico</string>
+    <string name="navigation">Navegacao</string>
+    <string name="music">Musica</string>
+    <string name="calls">Chamadas</string>
+    <string name="voice">Assistente</string>
+</resources>
