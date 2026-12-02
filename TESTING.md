@@ -32,5 +32,10 @@ O projeto e Android nativo Kotlin/Gradle; `flutter analyze` nao se aplica.
 - `assembleRelease`: compilado localmente; sem assinatura oficial porque os Secrets nao estao disponiveis no ambiente local.
 - `connectedDebugAndroidTest`: os APKs de teste compilaram, mas nenhum teste iniciou. A instalacao foi cancelada pelo Android/MIUI com `INSTALL_FAILED_USER_RESTRICTED`. Nenhuma restricao foi contornada.
 - Nenhum APK 0.1.7 foi instalado no POCO nesta validacao.
+- CI no GitHub para o commit `1b38b1f`: aprovado (run `46953089673`).
+- Workflow manual ASC Release Candidate: aprovado (run `46953108506`); artifact assinado `app-release.apk` baixado para `app/build/outputs/candidate-0.1.7/`.
+- `apksigner verify`: assinatura v2 valida, um signer, RSA 4096 bits. SHA-256 do certificado coincide com o APK 0.1.6 instalado no POCO.
+- Identidade do APK candidato: `com.ascauto.app`, versionCode 8, versionName 0.1.7.
+- SHA-256 do APK candidato: `E8F999ED00FAD48E0924F964720F6E6A494F097BC39EE020991CCB246BC98654`.
 
 O variant debug usa `com.ascauto.app.debug` para coexistir com a instalacao assinada de producao no POCO sem desinstalar o pacote nem apagar os dados. O artifact release e assinado somente pelo workflow de candidate com Secrets do GitHub; nenhum segredo e lido, modificado ou exposto localmente.

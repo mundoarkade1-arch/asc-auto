@@ -4,8 +4,8 @@
 - Testes unitarios aprovados.
 - Android lint aprovado.
 - APK release compilado e verificado com `apksigner verify`.
-- SHA-256 do artifact registrado.
-- Identidade do certificado conferida com o certificado oficial.
+- APK assinado da candidata 0.1.7 verificado pelo workflow manual; SHA-256 registrado em `TESTING.md`.
+- SHA-256 do certificado da candidata comparado ao APK 0.1.6 instalado no POCO; fingerprints iguais.
 - Keystore temporario removido pelo workflow.
 - Secrets de assinatura presentes apenas no GitHub Actions; nao copiar nem imprimir.
 - Workflow de release candidate nao cria tag nem release de producao.

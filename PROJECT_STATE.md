@@ -18,8 +18,12 @@
 - A Kinup nao foi conectada durante esta tarefa; VID/PID e compatibilidade permanecem desconhecidos.
 - Android Auto 18.1.664444-release esta instalado/visivel, mas nao ha API publica para observar estado de sessao, SSL ou autenticacao.
 - Eventos historicos `AUTH_FAILED_OBSOLETE_SSL(75)` e `SSL_NEGOTIATION_FAILED_OBSOLETE_SSL_USB` nao foram reproduzidos nem correlacionados a esta sessao.
+- Commit `1b38b1f` enviado somente para `feature/usb-diagnostic-audit`; CI e workflow manual de candidata assinada passaram.
+- APK candidata 0.1.7 baixada e validada com `apksigner`; SHA-256 do certificado igual ao APK 0.1.6 instalado. SHA-256 do arquivo consta em `TESTING.md`.
+- Os testes instrumentados compilaram, mas a instalacao foi recusada pelo Android/MIUI com `INSTALL_FAILED_USER_RESTRICTED`; a candidata nao foi instalada e nenhuma restricao foi contornada.
+- Nenhuma release de producao ou merge para `main` foi criado.
 
 ## Proximo passo
-- Executar a candidata 0.1.7 no POCO por ADB e validar os eventos publicamente observaveis.
+- Instalar e validar a candidata no POCO somente por um fluxo autorizado pelo usuario; preservar a instalacao de referencia 0.1.6 enquanto isso nao for permitido.
 - Para homologar Kinup, iniciar captura antes de conectar, realizar tentativa Android Auto real e guardar o ZIP.
 - Nao publicar/mesclar ate autorizacao explicita e testes de qualidade.

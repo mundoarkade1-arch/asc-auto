@@ -67,7 +67,7 @@ Nenhum `UsbDevice` da Kinup, VID/PID, fabricante, modelo, interfaces ou endpoint
 
 | Verificacao | Resultado |
 |---|---|
-| `git diff --check` | Aprovado antes da ultima mudanca na coleta; repetir antes do commit |
+| `git diff --check` | Aprovado antes do commit |
 | `testDebugUnitTest` | Aprovado: 25 testes, 0 falhas |
 | `lintDebug` | Aprovado |
 | `assembleDebug` | Aprovado; gerado `com.ascauto.app.debug`, 0.1.7-debug, versionCode 8 |
@@ -75,20 +75,23 @@ Nenhum `UsbDevice` da Kinup, VID/PID, fabricante, modelo, interfaces ou endpoint
 | `connectedDebugAndroidTest` | APKs instrumentados compilaram, mas 0 testes iniciaram: instalacao recusada pelo Android/MIUI com `INSTALL_FAILED_USER_RESTRICTED` |
 | Instalacao da candidata no POCO | Nao realizada; nenhuma restricao de instalacao foi contornada |
 | Teste fisico com Kinup | Nao realizado |
-| CI / APK assinado de candidata | Pendente de push e execucao do workflow manual de release candidate |
+| CI GitHub | Aprovado para o commit `1b38b1f` (run `46953089673`) |
+| Workflow manual de candidata | Aprovado (run `46953108506`); APK assinado baixado e verificado |
+| Certificado do APK candidato | SHA-256 igual ao APK 0.1.6 instalado no POCO |
+| Identidade e SHA-256 do APK candidato | `com.ascauto.app`, versionCode 8, 0.1.7; `E8F999ED00FAD48E0924F964720F6E6A494F097BC39EE020991CCB246BC98654` |
 
 APKs locais:
 
 - Debug: `app/build/outputs/apk/debug/app-debug.apk`
 - Release local sem assinatura: `app/build/outputs/apk/release/app-release-unsigned.apk`
+- Candidata assinada: `app/build/outputs/candidate-0.1.7/app-release.apk`
 
 ## Proxima homologacao fisica
 
-1. Obter e verificar a candidata assinada pelo workflow manual, sem criar release de producao.
-2. Instalar a candidata no POCO por um fluxo autorizado; nao apagar nem substituir a instalacao de producao sem consentimento.
-3. Abrir Captura de Homologacao e iniciar a captura antes de conectar o cabo a Kinup.
-4. Registrar no local se a conexao e direta, qual porta/cabo/adaptador foi usado e o horario; nao assumir que energia ou lista Host vazia significa desconexao.
-5. Exportar o ZIP e verificar `events.json`, `usb_devices.json`, `usb_state.json`, `diagnosis.json` e `errors.txt`.
-6. Confirmar no Android Auto visivel ao usuario se houve projecao. Comparar horarios, identificadores e objetos realmente coletados; nao concluir falha SSL sem evidencia.
+1. Resolver a restricao de instalacao do POCO por um fluxo normal autorizado pelo usuario; nao contornar a restricao nem substituir a referencia 0.1.6 sem autorizacao.
+2. Abrir Captura de Homologacao e iniciar a captura antes de conectar o cabo a Kinup.
+3. Registrar no local se a conexao e direta, qual porta/cabo/adaptador foi usado e o horario; nao assumir que energia ou lista Host vazia significa desconexao.
+4. Exportar o ZIP e verificar `events.json`, `usb_devices.json`, `usb_state.json`, `diagnosis.json` e `errors.txt`.
+5. Confirmar no Android Auto visivel ao usuario se houve projecao. Comparar horarios, identificadores e objetos realmente coletados; nao concluir falha SSL sem evidencia.
 
 O resultado Kinup so podera ser classificado apos essa conexao fisica real. A ausencia de dados publicos no ASC Auto deve permanecer inconclusiva.
