@@ -63,6 +63,14 @@
             android:layout_marginTop="12dp"
             android:text="@string/diagnostics"
             app:cornerRadius="16dp" />
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/openUpdates"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="match_parent"
+            android:layout_height="72dp"
+            android:layout_marginTop="12dp"
+            android:text="Atualizacoes"
+            app:cornerRadius="16dp" />
     </LinearLayout>
 
     <TextView

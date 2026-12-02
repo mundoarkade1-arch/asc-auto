@@ -9,11 +9,19 @@ import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
 import android.os.Build
 import android.os.Bundle
+import android.content.pm.PackageManager
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.ascauto.app.databinding.ActivityMainBinding
 import com.ascauto.app.diagnostics.DiagnosticsStore
 import com.ascauto.app.usb.UsbDeviceFormatter
+import com.ascauto.app.update.UpdateActivity
+import com.ascauto.app.update.UpdateChecker
+import java.util.concurrent.Executors
 
 class MainActivity : AppCompatActivity() {
     companion object {
@@ -22,6 +30,7 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityMainBinding
     private lateinit var usbManager: UsbManager
+    private val updateExecutor = Executors.newSingleThreadExecutor()
 
     private val usbReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -43,6 +52,9 @@ class MainActivity : AppCompatActivity() {
         binding.openDiagnostics.setOnClickListener {
             startActivity(Intent(this, DiagnosticsActivity::class.java))
         }
+        binding.openUpdates.setOnClickListener {
+            startActivity(Intent(this, UpdateActivity::class.java))
+        }
 
         val filter = IntentFilter().apply {
             addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED)
@@ -51,11 +63,86 @@ class MainActivity : AppCompatActivity() {
         }
         ContextCompat.registerReceiver(this, usbReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
         refreshUsbState()
+        createNotificationChannel()
+        checkForUpdateInBackground()
     }
 
     override fun onDestroy() {
         unregisterReceiver(usbReceiver)
+        updateExecutor.shutdown()
         super.onDestroy()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        checkForUpdateInBackground()
+    }
+
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= 26) {
+            val channel = NotificationChannel(
+                "asc_updates",
+                "Atualizacoes ASC",
+                NotificationManager.IMPORTANCE_DEFAULT
+            ).apply {
+                description = "Avisos de novas versoes do ASC Auto"
+            }
+            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        }
+    }
+
+    private fun checkForUpdateInBackground() {
+        val preferences = getSharedPreferences("asc_update", MODE_PRIVATE)
+        val lastCheck = preferences.getLong("last_check", 0)
+        val minimumInterval = 6 * 60 * 60 * 1000L
+        if (System.currentTimeMillis() - lastCheck < minimumInterval) return
+
+        updateExecutor.execute {
+            val installedCode = if (Build.VERSION.SDK_INT >= 28) {
+                packageManager.getPackageInfo(packageName, 0).longVersionCode
+            } else {
+                @Suppress("DEPRECATION")
+                packageManager.getPackageInfo(packageName, 0).versionCode.toLong()
+            }
+            when (val result = UpdateChecker.check(installedCode.toInt())) {
+                is UpdateChecker.Result.Available -> {
+                    preferences.edit()
+                        .putLong("last_check", System.currentTimeMillis())
+                        .putInt("available_code", result.metadata.versionCode)
+                        .putString("available_name", result.metadata.versionName)
+                        .apply()
+                    runOnUiThread { showUpdateNotification(result.metadata.versionName) }
+                }
+                is UpdateChecker.Result.UpToDate,
+                is UpdateChecker.Result.Failure -> {
+                    preferences.edit().putLong("last_check", System.currentTimeMillis()).apply()
+                }
+            }
+        }
+    }
+
+    private fun showUpdateNotification(versionName: String) {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return
+
+        val intent = Intent(this, UpdateActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            this,
+            200,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_IMMUTABLE else 0
+        )
+        val notification = NotificationCompat.Builder(this, "asc_updates")
+            .setSmallIcon(R.drawable.ic_launcher)
+            .setContentTitle("Nova versao ASC Auto")
+            .setContentText("Versao $versionName disponivel")
+            .setContentIntent(pendingIntent)
+            .setAutoCancel(true)
+            .build()
+        NotificationManagerCompat.from(this).notify(1001, notification)
     }
 
     private fun scanUsbDevices() {

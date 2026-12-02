@@ -3,22 +3,80 @@ name: ASC Release
 on:
   workflow_dispatch:
   push:
-    tags:
-      - 'v*'
+    branches:
+      - main
 
 permissions:
-  contents: read
+  contents: write
+
+concurrency:
+  group: asc-release
+  cancel-in-progress: false
 
 jobs:
   release:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
           cache: gradle
+
+      - name: Grant execute permission
+        run: chmod +x gradlew
+
+      - name: Unit tests
+        run: ./gradlew testDebugUnitTest
+
+      - name: Android lint
+        run: ./gradlew lintDebug
+
+      - name: Debug APK
+        run: ./gradlew assembleDebug
+
+      - name: Extract and validate version
+        id: version
+        shell: bash
+        run: |
+          VERSION_NAME=$(sed -n 's/.*versionName *= *"\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n1)
+          VERSION_CODE=$(sed -n 's/.*versionCode *= *\([0-9]\+\).*/\1/p' app/build.gradle.kts | head -n1)
+          test -n "$VERSION_NAME"
+          test -n "$VERSION_CODE"
+          TAG="v${VERSION_NAME}"
+          echo "name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Prevent duplicate or lower version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEW_TAG: ${{ steps.version.outputs.tag }}
+          NEW_CODE: ${{ steps.version.outputs.code }}
+        shell: bash
+        run: |
+          if gh release view "$NEW_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::A release for $NEW_TAG already exists."
+            exit 1
+          fi
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$NEW_TAG" >/dev/null 2>&1; then
+            echo "::error::Tag $NEW_TAG already exists."
+            exit 1
+          fi
+          TMP_RELEASE_DIR="$RUNNER_TEMP/asc-releases"
+          mkdir -p "$TMP_RELEASE_DIR"
+          for TAG in $(gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName --jq '.[].tagName'); do
+            mkdir -p "$TMP_RELEASE_DIR/$TAG"
+            if gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir "$TMP_RELEASE_DIR/$TAG" --pattern latest.json >/dev/null 2>&1; then
+              CODE=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("versionCode",-1))' "$TMP_RELEASE_DIR/$TAG/latest.json")
+              if [ "$CODE" -ge "$NEW_CODE" ]; then
+                echo "::error::versionCode $NEW_CODE is not higher than published versionCode $CODE."
+                exit 1
+              fi
+            fi
+          done
+
       - name: Check signing secrets
         id: signing
         env:
@@ -32,7 +90,9 @@ jobs:
           else
             echo "available=false" >> "$GITHUB_OUTPUT"
             echo "::warning::Release signing blocked: one or more official secrets are unavailable."
+            exit 1
           fi
+
       - name: Decode keystore
         if: steps.signing.outputs.available == 'true'
         env:
@@ -40,6 +100,7 @@ jobs:
         run: |
           echo "$KEYSTORE" | base64 --decode > "$RUNNER_TEMP/asc-auto-upload.jks"
           chmod 600 "$RUNNER_TEMP/asc-auto-upload.jks"
+
       - name: Assemble signed release
         if: steps.signing.outputs.available == 'true'
         env:
@@ -47,21 +108,69 @@ jobs:
           ASC_UPLOAD_STORE_PASSWORD: ${{ secrets.ASC_UPLOAD_STORE_PASSWORD }}
           ASC_UPLOAD_KEY_PASSWORD: ${{ secrets.ASC_UPLOAD_KEY_PASSWORD }}
           ASC_UPLOAD_KEY_ALIAS: ${{ secrets.ASC_UPLOAD_KEY_ALIAS }}
-        run: |
-          chmod +x gradlew
-          ./gradlew assembleRelease
+        run: ./gradlew assembleRelease
+
       - name: Verify APK signature
         if: steps.signing.outputs.available == 'true'
+        shell: bash
         run: |
           APK=$(find app/build/outputs/apk/release -name '*.apk' -print -quit)
           test -n "$APK"
           $ANDROID_HOME/build-tools/35.0.0/apksigner verify --verbose --print-certs "$APK"
-      - name: Upload signed APK
-        if: steps.signing.outputs.available == 'true'
+          echo "APK=$APK" >> "$GITHUB_ENV"
+
+      - name: Generate release metadata
+        shell: bash
+        env:
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+          VERSION_CODE: ${{ steps.version.outputs.code }}
+          VERSION_TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          SHA256=$(sha256sum "$APK" | cut -d' ' -f1)
+          APK_NAME="asc-auto-${VERSION_NAME}.apk"
+          cp "$APK" "$RUNNER_TEMP/$APK_NAME"
+          RELEASE_URL="https://github.com/$GITHUB_REPOSITORY/releases/tag/$VERSION_TAG"
+          DOWNLOAD_URL="https://github.com/$GITHUB_REPOSITORY/releases/download/$VERSION_TAG/$APK_NAME"
+          python3 - "$RUNNER_TEMP/latest.json" "$VERSION_NAME" "$VERSION_CODE" "$DOWNLOAD_URL" "$RELEASE_URL" "$SHA256" <<'PY'
+          import json, sys
+          from datetime import datetime, timezone
+          out, name, code, download, release, sha = sys.argv[1:]
+          data = {
+              "versionName": name,
+              "versionCode": int(code),
+              "downloadUrl": download,
+              "releaseNotes": "Melhorias e correcoes do ASC Auto.",
+              "releaseUrl": release,
+              "apkSha256": sha,
+              "publishedAt": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+          }
+          with open(out, "w", encoding="utf-8") as f:
+              json.dump(data, f, ensure_ascii=False, indent=2)
+          PY
+          echo "RELEASE_APK=$RUNNER_TEMP/$APK_NAME" >> "$GITHUB_ENV"
+
+      - name: Create official GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+          VERSION_TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          gh release create "$VERSION_TAG" \
+            "$RELEASE_APK#asc-auto-$VERSION_NAME.apk" \
+            "$RUNNER_TEMP/latest.json" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target main \
+            --title "ASC Auto $VERSION_NAME" \
+            --notes "Release oficial ASC Auto $VERSION_NAME. Testes, lint e assinatura foram validados antes da publicação."
+
+      - name: Upload release artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: asc-auto-release
-          path: app/build/outputs/apk/release/*.apk
+          name: asc-auto-release-${{ steps.version.outputs.name }}
+          path: |
+            ${{ env.RELEASE_APK }}
+            ${{ runner.temp }}/latest.json
+
       - name: Remove temporary keystore
         if: always()
         run: rm -f "$RUNNER_TEMP/asc-auto-upload.jks"

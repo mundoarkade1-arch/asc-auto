@@ -13,6 +13,9 @@ Esta entrega contém:
 - Eventos de conexão/desconexão.
 - Testes unitários iniciais.
 - Workflows de validação, debug e release.
+- Consulta OTA ao GitHub Releases.
+- Download privado com validacao SHA-256.
+- Instalador nativo protegido pelas permissoes Android.
 
 Não há afirmação de compatibilidade com Android Auto ou com a central Kinup. A projeção, autenticação e serviços proprietários dependem de investigação física.
 
