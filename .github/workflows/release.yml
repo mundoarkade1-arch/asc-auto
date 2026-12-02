@@ -13,7 +13,6 @@ on:
       - 'settings.gradle.kts'
       - 'gradlew'
       - 'gradlew.bat'
-      - '.github/workflows/release.yml'
 
 permissions:
   contents: write
