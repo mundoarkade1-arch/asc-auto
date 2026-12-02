@@ -1,0 +1,65 @@
+name: ASC Release Candidate
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  candidate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - name: Grant execute permission
+        run: chmod +x gradlew
+      - name: Unit tests
+        run: ./gradlew testDebugUnitTest
+      - name: Android lint
+        run: ./gradlew lintDebug
+      - name: Check signing secrets
+        id: signing
+        env:
+          KEYSTORE: ${{ secrets.ASC_UPLOAD_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ASC_UPLOAD_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.ASC_UPLOAD_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ASC_UPLOAD_KEY_ALIAS }}
+        run: |
+          test -n "$KEYSTORE"
+          test -n "$STORE_PASSWORD"
+          test -n "$KEY_PASSWORD"
+          test -n "$KEY_ALIAS"
+          echo "available=true" >> "$GITHUB_OUTPUT"
+      - name: Decode keystore
+        if: steps.signing.outputs.available == 'true'
+        env:
+          KEYSTORE: ${{ secrets.ASC_UPLOAD_KEYSTORE_BASE64 }}
+        run: |
+          echo "$KEYSTORE" | base64 --decode > "$RUNNER_TEMP/asc-auto-upload.jks"
+          chmod 600 "$RUNNER_TEMP/asc-auto-upload.jks"
+      - name: Assemble signed candidate
+        env:
+          ASC_KEYSTORE_PATH: ${{ runner.temp }}/asc-auto-upload.jks
+          ASC_UPLOAD_STORE_PASSWORD: ${{ secrets.ASC_UPLOAD_STORE_PASSWORD }}
+          ASC_UPLOAD_KEY_PASSWORD: ${{ secrets.ASC_UPLOAD_KEY_PASSWORD }}
+          ASC_UPLOAD_KEY_ALIAS: ${{ secrets.ASC_UPLOAD_KEY_ALIAS }}
+        run: ./gradlew assembleRelease
+      - name: Verify APK
+        run: |
+          APK=$(find app/build/outputs/apk/release -name '*.apk' -print -quit)
+          test -n "$APK"
+          $ANDROID_HOME/build-tools/35.0.0/apksigner verify --verbose --print-certs "$APK"
+          echo "APK=$APK" >> "$GITHUB_ENV"
+      - name: Upload candidate
+        uses: actions/upload-artifact@v4
+        with:
+          name: asc-auto-candidate
+          path: ${{ env.APK }}
+      - name: Remove keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/asc-auto-upload.jks"
