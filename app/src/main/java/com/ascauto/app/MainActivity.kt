@@ -22,6 +22,7 @@ import com.ascauto.app.usb.UsbDeviceFormatter
 import com.ascauto.app.update.UpdateActivity
 import com.ascauto.app.update.UpdateChecker
 import com.ascauto.app.usb.UsbConnectionManager
+import com.ascauto.app.capture.HomologationCaptureActivity
 import java.util.concurrent.Executors
 
 class MainActivity : AppCompatActivity() {
@@ -55,6 +56,9 @@ class MainActivity : AppCompatActivity() {
         }
         binding.openUpdates.setOnClickListener {
             startActivity(Intent(this, UpdateActivity::class.java))
+        }
+        binding.openCapture.setOnClickListener {
+            startActivity(Intent(this, HomologationCaptureActivity::class.java))
         }
 
         val filter = IntentFilter().apply {

@@ -18,3 +18,12 @@
 - Relatorio tecnico exportavel.
 - Inspecao real de interfaces e endpoints USB.
 - Reconhecimento automatico opcional ao conectar USB.
+
+## Captura de homologacao
+- Captura persistente SQLite de eventos USB.
+- Foreground Service especial com notificacao.
+- Pausa, retomada e finalizacao.
+- Exportacao ZIP com HTML, JSON e texto.
+
+## 0.1.3
+- Sistema completo de captura offline de homologacao USB.
