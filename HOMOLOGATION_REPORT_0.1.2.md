@@ -44,3 +44,8 @@
 - SSL e autenticacao.
 - Projecao de audio/video.
 - Android Auto e reconhecimento pela central.
+
+## Auditoria Android Auto
+- Implementacao protocolar Android Auto: nao existe nesta versao.
+- Implementacao USB basica: comprovada no codigo e parcialmente no POCO.
+- Pronto para homologacao como cliente Android Auto: nao.

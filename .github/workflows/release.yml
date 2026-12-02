@@ -7,6 +7,8 @@ on:
       - main
     paths:
       - 'app/**'
+      - '!app/src/test/**'
+      - '!app/src/androidTest/**'
       - 'gradle/**'
       - 'gradle.properties'
       - 'build.gradle.kts'
