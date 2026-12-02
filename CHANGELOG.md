@@ -32,3 +32,8 @@
 - Correcao da duracao durante pausa ativa.
 - Evitado registro duplicado entre receptores USB.
 - Correcao da subclassificacao persistida de dispositivos.
+
+## 0.1.5
+- Correcao definitiva do FileProvider para arquivos em cache.
+- Salvamento permanente por ACTION_CREATE_DOCUMENT.
+- Compartilhamento direto e historico persistente de relatorios.

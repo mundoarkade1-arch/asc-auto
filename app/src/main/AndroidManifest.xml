@@ -44,6 +44,10 @@
             android:exported="false"
             android:launchMode="singleTop"
             android:screenOrientation="sensorLandscape" />
+        <activity
+            android:name=".reports.ReportHistoryActivity"
+            android:exported="false"
+            android:screenOrientation="sensorLandscape" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

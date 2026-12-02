@@ -14,9 +14,50 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import android.net.Uri
+import android.app.Activity
+import androidx.activity.result.contract.ActivityResultContracts
+import com.ascauto.app.reports.ReportExportManager
+import com.ascauto.app.reports.ReportHistoryStore
+import com.ascauto.app.reports.ReportHistoryActivity
 
 class DiagnosticsActivity : AppCompatActivity() {
     private lateinit var binding: ActivityDiagnosticsBinding
+    private var pendingDiagnosticFile: File? = null
+
+    private val createDiagnosticDocument = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val file = pendingDiagnosticFile
+        if (result.resultCode != Activity.RESULT_OK || result.data?.data == null || file == null) {
+            binding.diagnosticLog.append("\nEXPORT_CANCELLED: Operacao cancelada pelo usuario.")
+            return@registerForActivityResult
+        }
+        val uri = result.data?.data ?: return@registerForActivityResult
+        try {
+            contentResolver.takePersistableUriPermission(
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            )
+        } catch (_: SecurityException) {
+        }
+        val exportResult = ReportExportManager.copyFileToUri(this, file, uri)
+        if (exportResult.error != null) {
+            binding.diagnosticLog.append("\nEXPORT_ERROR: ${exportResult.error}")
+            ReportExportManager.addHistory(
+                this, file.name, "Diagnostico", file, "text/plain",
+                "ERRO", uri.toString()
+            )
+        } else {
+            binding.diagnosticLog.append(
+                "\nEXPORT_SUCCESS: ${file.name}; ${file.length()} bytes; destino=$uri"
+            )
+            ReportExportManager.addHistory(
+                this, file.name, "Diagnostico", file, "text/plain",
+                "SALVO", uri.toString()
+            )
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -24,6 +65,10 @@ class DiagnosticsActivity : AppCompatActivity() {
         setContentView(binding.root)
         binding.refreshDiagnostics.setOnClickListener { refreshDiagnostics() }
         binding.exportDiagnostics.setOnClickListener { exportDiagnostics() }
+        binding.shareDiagnostics.setOnClickListener { shareDiagnostics() }
+        binding.historyDiagnostics.setOnClickListener {
+            startActivity(Intent(this, ReportHistoryActivity::class.java))
+        }
         val preferences = getSharedPreferences("asc_usb", MODE_PRIVATE)
         binding.autoStartUsb.isChecked = preferences.getBoolean("auto_start_usb", false)
         binding.autoStartUsb.setOnCheckedChangeListener { _, checked ->
@@ -88,13 +133,28 @@ class DiagnosticsActivity : AppCompatActivity() {
         val header = "ASC Auto technical report\nPackage=$packageName\n" +
             "Android=${Build.VERSION.RELEASE} API=${Build.VERSION.SDK_INT}\n\n"
         report.writeText(header + DiagnosticsStore.entries())
-        val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", report)
-        val intent = Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            putExtra(Intent.EXTRA_STREAM, uri)
-            putExtra(Intent.EXTRA_SUBJECT, "ASC Auto - Relatorio tecnico")
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        pendingDiagnosticFile = report
+        val name = ReportExportManager.suggestedName("ASC-Auto-Diagnostico", "txt")
+        val intent = ReportExportManager.createDocumentIntent("text/plain", name)
+        createDiagnosticDocument.launch(intent)
+    }
+
+    private fun shareDiagnostics() {
+        val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+        val report = File(cacheDir, "asc-diagnostics-$stamp.txt")
+        val header = "ASC Auto technical report\nPackage=$packageName\n" +
+            "Android=${Build.VERSION.RELEASE} API=${Build.VERSION.SDK_INT}\n\n"
+        report.writeText(header + DiagnosticsStore.entries())
+        try {
+            ReportExportManager.share(this, report, "text/plain")
+            ReportExportManager.addHistory(
+                this, report.name, "Diagnostico", report, "text/plain", "COMPARTILHADO"
+            )
+        } catch (error: Exception) {
+            binding.diagnosticLog.append("\nSHARE_ERROR: ${error.message}")
+            ReportExportManager.addHistory(
+                this, report.name, "Diagnostico", report, "text/plain", "ERRO"
+            )
         }
-        startActivity(Intent.createChooser(intent, "Exportar diagnostico"))
     }
 }

@@ -10,15 +10,50 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.View
+import android.app.Activity
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.ascauto.app.databinding.ActivityHomologationCaptureBinding
+import com.ascauto.app.reports.ReportExportManager
+import com.ascauto.app.reports.ReportHistoryActivity
 
 class HomologationCaptureActivity : AppCompatActivity() {
     private lateinit var binding: ActivityHomologationCaptureBinding
     private lateinit var repository: CaptureRepository
+    private var pendingZipFile: java.io.File? = null
+    private val createZipDocument = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val file = pendingZipFile
+        if (result.resultCode != Activity.RESULT_OK || result.data?.data == null || file == null) {
+            binding.captureAlert.text = "Cancelado. Nenhum arquivo foi salvo."
+            return@registerForActivityResult
+        }
+        val uri = result.data?.data ?: return@registerForActivityResult
+        try {
+            contentResolver.takePersistableUriPermission(
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            )
+        } catch (_: SecurityException) {
+        }
+        val export = ReportExportManager.copyFileToUri(this, file, uri)
+        if (export.error != null) {
+            binding.captureAlert.text = "Erro ao salvar: ${export.error}"
+            ReportExportManager.addHistory(
+                this, file.name, "ZIP", file, "application/zip", "ERRO", uri.toString()
+            )
+        } else {
+            binding.captureAlert.text =
+                "Sucesso: ${file.name}; ${file.length()} bytes; destino=$uri"
+            ReportExportManager.addHistory(
+                this, file.name, "ZIP", file, "application/zip", "SALVO", uri.toString()
+            )
+        }
+    }
     private val handler = Handler(Looper.getMainLooper())
     private val refresh = object : Runnable {
         override fun run() {
@@ -37,6 +72,10 @@ class HomologationCaptureActivity : AppCompatActivity() {
         binding.pauseCapture.setOnClickListener { togglePause() }
         binding.finishCapture.setOnClickListener { finishCapture() }
         binding.exportCapture.setOnClickListener { exportCapture() }
+        binding.shareCapture.setOnClickListener { shareCapture() }
+        binding.historyCapture.setOnClickListener {
+            startActivity(Intent(this, ReportHistoryActivity::class.java))
+        }
 
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
@@ -113,15 +152,50 @@ class HomologationCaptureActivity : AppCompatActivity() {
             return
         }
         val file = result.file ?: return
-        val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
-        val intent = Intent(Intent.ACTION_SEND).apply {
-            type = "application/zip"
-            putExtra(Intent.EXTRA_STREAM, uri)
-            putExtra(Intent.EXTRA_SUBJECT, "ASC Auto - Captura USB de homologacao")
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        val validationError = ReportExportManager.validateZip(file)
+        if (validationError != null) {
+            binding.captureAlert.text = "Arquivo invalido: $validationError"
+            ReportExportManager.addHistory(
+                this, file.name, "ZIP", file, "application/zip", "ERRO"
+            )
+            return
         }
-        binding.captureAlert.text = "Relatorio pronto. Escolha para onde compartilhar."
-        startActivity(Intent.createChooser(intent, "Exportar captura USB"))
+        pendingZipFile = file
+        val name = ReportExportManager.suggestedName("ASC-Auto-Homologacao", "zip")
+        createZipDocument.launch(
+            ReportExportManager.createDocumentIntent("application/zip", name)
+        )
+    }
+
+    private fun shareCapture() {
+        val session = repository.latestFinishedOrActive()
+        if (session == null) {
+            binding.captureAlert.text = "Inicie e finalize uma captura antes de compartilhar."
+            return
+        }
+        val result = CaptureReportExporter.export(this, repository, session)
+        val file = result.file
+        if (result.error != null || file == null) {
+            binding.captureAlert.text = "Erro ao gerar o ZIP: ${result.error ?: "arquivo ausente"}"
+            return
+        }
+        val validationError = ReportExportManager.validateZip(file)
+        if (validationError != null) {
+            binding.captureAlert.text = "Arquivo invalido: $validationError"
+            return
+        }
+        try {
+            ReportExportManager.share(this, file, "application/zip")
+            ReportExportManager.addHistory(
+                this, file.name, "ZIP", file, "application/zip", "COMPARTILHADO"
+            )
+            binding.captureAlert.text = "Escolha o aplicativo para compartilhar."
+        } catch (error: Exception) {
+            binding.captureAlert.text = "Erro ao compartilhar: ${error.message}"
+            ReportExportManager.addHistory(
+                this, file.name, "ZIP", file, "application/zip", "ERRO"
+            )
+        }
     }
 
     private fun refreshStatus() {

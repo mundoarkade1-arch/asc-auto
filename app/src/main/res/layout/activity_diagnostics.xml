@@ -40,7 +40,25 @@
             android:layout_height="64dp"
             android:layout_marginStart="12dp"
             android:layout_weight="1"
-            android:text="Exportar relatorio"
+            android:text="Salvar TXT"
+            app:cornerRadius="16dp"/>
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/shareDiagnostics"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="0dp"
+            android:layout_height="64dp"
+            android:layout_marginStart="12dp"
+            android:layout_weight="1"
+            android:text="Compartilhar"
+            app:cornerRadius="16dp"/>
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/historyDiagnostics"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="0dp"
+            android:layout_height="64dp"
+            android:layout_marginStart="12dp"
+            android:layout_weight="1"
+            android:text="Historico"
             app:cornerRadius="16dp"/>
     </LinearLayout>
 </LinearLayout>
