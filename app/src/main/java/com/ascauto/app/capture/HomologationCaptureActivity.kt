@@ -2,7 +2,9 @@ package com.ascauto.app.capture
 
 import android.Manifest
 import android.content.Context
+import android.content.BroadcastReceiver
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.hardware.usb.UsbManager
 import android.os.Build
@@ -19,11 +21,22 @@ import androidx.core.content.FileProvider
 import com.ascauto.app.databinding.ActivityHomologationCaptureBinding
 import com.ascauto.app.reports.ReportExportManager
 import com.ascauto.app.reports.ReportHistoryActivity
+import com.ascauto.app.usb.UsbConnectionInspector
+import com.ascauto.app.usb.UsbConnectionObservation
 
 class HomologationCaptureActivity : AppCompatActivity() {
     private lateinit var binding: ActivityHomologationCaptureBinding
     private lateinit var repository: CaptureRepository
     private var pendingZipFile: java.io.File? = null
+    private var usbObservation: UsbConnectionObservation? = null
+    private var usbStateReceiverRegistered = false
+    private val usbStateReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            updateUsbObservation()
+            refreshStatus()
+        }
+    }
+
     private val createZipDocument = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -88,12 +101,30 @@ class HomologationCaptureActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        val filter = IntentFilter().apply {
+            addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED)
+            addAction(UsbManager.ACTION_USB_DEVICE_DETACHED)
+            addAction(UsbManager.ACTION_USB_ACCESSORY_ATTACHED)
+            addAction(UsbManager.ACTION_USB_ACCESSORY_DETACHED)
+            addAction(Intent.ACTION_BATTERY_CHANGED)
+            addAction(Intent.ACTION_POWER_CONNECTED)
+            addAction(Intent.ACTION_POWER_DISCONNECTED)
+        }
+        ContextCompat.registerReceiver(
+            this, usbStateReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        usbStateReceiverRegistered = true
+        updateUsbObservation()
         handler.removeCallbacks(refresh)
         handler.post(refresh)
     }
 
     override fun onPause() {
         handler.removeCallbacks(refresh)
+        if (usbStateReceiverRegistered) {
+            unregisterReceiver(usbStateReceiver)
+            usbStateReceiverRegistered = false
+        }
         super.onPause()
     }
 
@@ -200,10 +231,12 @@ class HomologationCaptureActivity : AppCompatActivity() {
 
     private fun refreshStatus() {
         val session = repository.latestFinishedOrActive()
-        val usbManager = getSystemService(USB_SERVICE) as UsbManager
-        val devices = usbManager.deviceList
-        binding.usbStatus.text = if (devices.isEmpty()) "USB: nenhum dispositivo"
-        else "USB: ${devices.size} dispositivo(s)"
+        val observation = usbObservation ?: UsbConnectionInspector.observe(this).also {
+            usbObservation = it
+        }
+        binding.usbStatus.text = "USB: ${observation.state.title}"
+        binding.usbGuidance.text =
+            "${observation.state.description} ${observation.state.recommendation}"
 
         if (session == null) {
             binding.captureStatus.text = "Captura parada"
@@ -239,6 +272,10 @@ class HomologationCaptureActivity : AppCompatActivity() {
         binding.startCapture.isEnabled = !active
         binding.exportCapture.isEnabled = !events.isEmpty()
         binding.pauseCapture.text = if (session.state == "PAUSED") "Retomar" else "Pausar"
+    }
+
+    private fun updateUsbObservation() {
+        usbObservation = UsbConnectionInspector.observe(this)
     }
 
     private fun formatDuration(ms: Long): String {

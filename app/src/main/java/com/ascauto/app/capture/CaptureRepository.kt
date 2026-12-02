@@ -155,16 +155,15 @@ class CaptureRepository(context: Context) {
             arrayOf(sessionId.toString())
         )
         cursor.use {
-            val names = it.columnNames
             while (it.moveToNext()) {
                 val row = JSONObject()
                 row.put("observedAtMs", it.getLong(0))
                 row.put("deviceName", if (it.isNull(1)) JSONObject.NULL else it.getString(1))
-                row.put("vendorId", it.getInt(2))
-                row.put("productId", it.getInt(3))
-                row.put("deviceClass", it.getInt(4))
-                row.put("deviceSubclass", it.getInt(5))
-                row.put("interfaceCount", it.getInt(6))
+                row.put("vendorId", if (it.isNull(2)) JSONObject.NULL else it.getInt(2))
+                row.put("productId", if (it.isNull(3)) JSONObject.NULL else it.getInt(3))
+                row.put("deviceClass", if (it.isNull(4)) JSONObject.NULL else it.getInt(4))
+                row.put("deviceSubclass", if (it.isNull(5)) JSONObject.NULL else it.getInt(5))
+                row.put("interfaceCount", if (it.isNull(6)) JSONObject.NULL else it.getInt(6))
                 row.put("descriptor", JSONObject(it.getString(7)))
                 array.put(row)
             }

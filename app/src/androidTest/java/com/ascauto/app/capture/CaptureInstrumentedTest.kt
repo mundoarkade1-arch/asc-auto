@@ -3,6 +3,9 @@ package com.ascauto.app.capture
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import android.hardware.usb.UsbManager
+import com.ascauto.app.usb.UsbConnectionInspector
+import com.ascauto.app.usb.UsbConnectionState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -50,7 +53,7 @@ class CaptureInstrumentedTest {
         repository.finishSession(running, 15_000)
         val finished = repository.latestFinishedOrActive()!!
 
-        assertEquals(2, repository.eventCount(finished.id))
+        assertEquals(3, repository.eventCount(finished.id))
         val export = CaptureReportExporter.export(context, repository, finished)
         assertTrue(export.error == null)
         val file = export.file!!
@@ -61,6 +64,8 @@ class CaptureInstrumentedTest {
             assertTrue(zip.getEntry("report.html") != null)
             assertTrue(zip.getEntry("events.json") != null)
             assertTrue(zip.getEntry("usb_devices.json") != null)
+            assertTrue(zip.getEntry("usb_state.json") != null)
+            assertTrue(zip.getEntry("diagnosis.json") != null)
             assertTrue(zip.getEntry("session_info.json") != null)
             assertTrue(zip.getEntry("diagnostics.txt") != null)
             assertTrue(zip.getEntry("errors.txt") != null)
@@ -77,7 +82,7 @@ class CaptureInstrumentedTest {
             monotonicNs = 210,
             component = "USB",
             severity = "INFO",
-            eventType = "USB_NO_DEVICES_VISIBLE",
+            eventType = "USB_STATE_SNAPSHOT",
             detailsJson = "{}"
         )
         val first = repository.recordEventDeduplicated(event, 1_000)
@@ -85,5 +90,17 @@ class CaptureInstrumentedTest {
         assertTrue(first > 0)
         assertEquals(-1, duplicate)
         assertEquals(2, repository.eventCount(session.id))
+    }
+
+    @Test
+    fun publicUsbSnapshotMatchesHostEnumerationWithoutInferringPortRole() {
+        val manager = context.getSystemService(Context.USB_SERVICE) as UsbManager
+        val observation = UsbConnectionInspector.observe(context)
+
+        assertEquals(manager.deviceList.size, observation.hostDevices.size)
+        assertTrue(observation.state in UsbConnectionState.entries)
+        assertEquals("NOT_EXPOSED_BY_PUBLIC_ANDROID_USB_API",
+            UsbConnectionInspector.toJson(observation, "INSTRUMENTED_TEST")
+                .getString("usbDataRole"))
     }
 }

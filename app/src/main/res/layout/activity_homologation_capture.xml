@@ -62,6 +62,14 @@
         android:text="Ultimo evento: nenhum"
         android:textColor="#C8D0DA"/>
     <TextView
+        android:id="@+id/usbGuidance"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:text="Aguardando observacao USB."
+        android:textColor="#C8D0DA"
+        android:maxLines="3"/>
+    <TextView
         android:id="@+id/captureAlert"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"

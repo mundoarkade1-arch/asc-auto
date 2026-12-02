@@ -1,26 +1,25 @@
 # Estado do Projeto
 
-## Concluído
-- Repositório iniciado na branch `main`.
-- Projeto Android nativo Kotlin configurado.
-- Interface paisagem inicial.
-- Detecção e permissões USB básicas.
-- Tela de diagnóstico inicial.
-- Estrutura de CI e release.
-- Sistema OTA 0.1.2 publicado e assinado.
-- Diagnostico declarado no AndroidManifest.
-- Inspecao real de interfaces/endpoints USB.
-- Inicializacao automatica USB configuravel.
+## Candidata 0.1.7
+- Branch de trabalho: `feature/usb-diagnostic-audit`; `main` nao recebeu merge.
+- Projeto Android nativo Kotlin (nao Flutter), compileSdk 35/targetSdk 35.
+- Versao candidata: `0.1.7`, versionCode 8; release de producao nao publicada.
+- Diagnostico diferencia UsbDevice visivel em modo Host, UsbAccessory e sinais de energia.
+- Captura usa BroadcastReceiver, snapshots e APIs publicas; polling de 1,5 s removido.
+- Relatorio inclui diagnostico A-H com evidencia, timestamp, origem, confianca e acao recomendada.
+- Papel USB de dados/configuracao, dados de baixo nivel do controlador e sessao interna Android Auto permanecem fora das APIs publicas de aplicativo.
+- Perfil debug usa `com.ascauto.app.debug` para permitir testes no POCO sem substituir a instalacao assinada.
 
-## Bloqueios conhecidos
-- Compatibilidade física da Kinup não testada.
-- Protocolo de projeção não implementado.
-- Autenticação não implementada sem documentação técnica verificável.
-- Chaves de navegação, mídia e terceiros não configuradas.
-- Homologação física depende do POCO X5 Pro e da central.
-- A tela permanece bloqueada por PIN no POCO durante testes ADB.
+## Evidencia e bloqueios
+- POCO 22101320G, Android 14/API 34, ADB autorizado.
+- Durante a captura 0.1.6, os dados do sistema registrados perto de 15:01:30 mostraram USB conectado/configurado em MTP; estado atual via ADB: `data_role=device`, `current_functions=MTP`, `host_connected=false`.
+- `dumpsys battery` reportou AC powered e USB powered=false mesmo com o link MTP; fonte de bateria nao prova nem exclui transporte USB de dados.
+- O zero de `UsbManager.getDeviceList()` na captura 0.1.6 e coerente com o telefone em papel periferico perante o computador; nao prova falha com a Kinup.
+- A Kinup nao foi conectada durante esta tarefa; VID/PID e compatibilidade permanecem desconhecidos.
+- Android Auto 18.1.664444-release esta instalado/visivel, mas nao ha API publica para observar estado de sessao, SSL ou autenticacao.
+- Eventos historicos `AUTH_FAILED_OBSOLETE_SSL(75)` e `SSL_NEGOTIATION_FAILED_OBSOLETE_SSL_USB` nao foram reproduzidos nem correlacionados a esta sessao.
 
-## Próxima entrega
-- Abrir interfaces/endpoints USB após confirmação de permissão.
-- Registrar a sequência temporal de erros USB.
-- Investigar protocolos com documentação oficial e projetos comunitários.
+## Proximo passo
+- Executar a candidata 0.1.7 no POCO por ADB e validar os eventos publicamente observaveis.
+- Para homologar Kinup, iniciar captura antes de conectar, realizar tentativa Android Auto real e guardar o ZIP.
+- Nao publicar/mesclar ate autorizacao explicita e testes de qualidade.

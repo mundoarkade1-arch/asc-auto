@@ -21,6 +21,7 @@ import com.ascauto.app.reports.ReportExportManager
 import com.ascauto.app.reports.ReportHistoryStore
 import com.ascauto.app.reports.ReportHistoryActivity
 import com.ascauto.app.capture.AndroidAutoPackageInspector
+import com.ascauto.app.usb.UsbConnectionInspector
 
 class DiagnosticsActivity : AppCompatActivity() {
     private lateinit var binding: ActivityDiagnosticsBinding
@@ -82,10 +83,20 @@ class DiagnosticsActivity : AppCompatActivity() {
         DiagnosticsStore.clear()
         val usbManager = getSystemService(USB_SERVICE) as UsbManager
         val devices = usbManager.deviceList
-        addResult("USB_HOST", packageManager.hasSystemFeature(PackageManager.FEATURE_USB_HOST),
+        val usbObservation = UsbConnectionInspector.observe(this)
+        addResult("USB_HOST_SUPPORT", packageManager.hasSystemFeature(PackageManager.FEATURE_USB_HOST),
             if (packageManager.hasSystemFeature(PackageManager.FEATURE_USB_HOST))
                 "Host USB suportado pelo Android" else "Host USB indisponivel")
-        addResult("USB_DEVICES", true, "${devices.size} dispositivo(s) USB identificado(s)")
+        DiagnosticsStore.add(
+            "OBSERVED USB_PUBLIC_STATE: ${usbObservation.state.name}; " +
+                "hostDevices=${usbObservation.hostDevices.size}; " +
+                "accessories=${usbObservation.accessories.size}; " +
+                "powerSource=${usbObservation.powerSource}"
+        )
+        DiagnosticsStore.add(
+            "LIMIT USB_ROLE: papel de dados e estado configurado nao estao expostos " +
+                "pelas APIs USB publicas usadas pelo ASC Auto."
+        )
         devices.values.forEach { device ->
             val permission = usbManager.hasPermission(device)
             addResult(
@@ -101,7 +112,8 @@ class DiagnosticsActivity : AppCompatActivity() {
         addResult(
             "ANDROID_AUTO_PACKAGE",
             androidAuto.status == AndroidAutoPackageInspector.Status.INSTALLED_AND_VISIBLE,
-            "Status=${androidAuto.status.name}; visivel=${androidAuto.visibleToApp}; ${androidAuto.detail}"
+            "Status=${androidAuto.status.name}; visivel=${androidAuto.visibleToApp}; " +
+                "versao=${androidAuto.versionName ?: "indisponivel"}; ${androidAuto.detail}"
         )
         addResult("NOTIFICATIONS", Build.VERSION.SDK_INT < 33 ||
             checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==

@@ -22,6 +22,7 @@ import com.ascauto.app.usb.UsbDeviceFormatter
 import com.ascauto.app.update.UpdateActivity
 import com.ascauto.app.update.UpdateChecker
 import com.ascauto.app.usb.UsbConnectionManager
+import com.ascauto.app.usb.UsbConnectionInspector
 import com.ascauto.app.capture.CaptureRepository
 import com.ascauto.app.capture.UsbCaptureCollector
 import com.ascauto.app.capture.CaptureService
@@ -42,6 +43,11 @@ class MainActivity : AppCompatActivity() {
             when (intent.action) {
                 UsbManager.ACTION_USB_DEVICE_ATTACHED,
                 UsbManager.ACTION_USB_DEVICE_DETACHED,
+                UsbManager.ACTION_USB_ACCESSORY_ATTACHED,
+                UsbManager.ACTION_USB_ACCESSORY_DETACHED,
+                Intent.ACTION_BATTERY_CHANGED,
+                Intent.ACTION_POWER_CONNECTED,
+                Intent.ACTION_POWER_DISCONNECTED,
                 ACTION_USB_PERMISSION,
                 CaptureService.ACTION_USB_PERMISSION -> refreshUsbState()
             }
@@ -68,11 +74,17 @@ class MainActivity : AppCompatActivity() {
         val filter = IntentFilter().apply {
             addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED)
             addAction(UsbManager.ACTION_USB_DEVICE_DETACHED)
+            addAction(UsbManager.ACTION_USB_ACCESSORY_ATTACHED)
+            addAction(UsbManager.ACTION_USB_ACCESSORY_DETACHED)
+            addAction(Intent.ACTION_BATTERY_CHANGED)
+            addAction(Intent.ACTION_POWER_CONNECTED)
+            addAction(Intent.ACTION_POWER_DISCONNECTED)
             addAction(ACTION_USB_PERMISSION)
             addAction(CaptureService.ACTION_USB_PERMISSION)
         }
         ContextCompat.registerReceiver(this, usbReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
         refreshUsbState()
+        handleUsbIntent(intent)
         createNotificationChannel()
         checkForUpdateInBackground()
     }
@@ -86,6 +98,43 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         checkForUpdateInBackground()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleUsbIntent(intent)
+        refreshUsbState()
+    }
+
+    private fun handleUsbIntent(intent: Intent?) {
+        if (intent?.action != UsbManager.ACTION_USB_DEVICE_ATTACHED) return
+        val device = if (Build.VERSION.SDK_INT >= 33) {
+            intent.getParcelableExtra(UsbManager.EXTRA_DEVICE, UsbDevice::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            intent.getParcelableExtra<UsbDevice>(UsbManager.EXTRA_DEVICE)
+        } ?: return
+        val captureRepository = CaptureRepository(this)
+        try {
+            val session = captureRepository.activeSession()
+            if (session != null) {
+                UsbCaptureCollector.recordAttached(this, captureRepository, session, device)
+                val serviceIntent = Intent(this, CaptureService::class.java)
+                    .setAction(CaptureService.ACTION_START)
+                if (Build.VERSION.SDK_INT >= 26) {
+                    startForegroundService(serviceIntent)
+                } else {
+                    startService(serviceIntent)
+                }
+            } else {
+                DiagnosticsStore.add(
+                    "USB_HOST_DEVICE_ATTACHED: nenhum capture session ativo para registrar."
+                )
+            }
+        } finally {
+            captureRepository.close()
+        }
     }
 
     private fun createNotificationChannel() {
@@ -158,11 +207,16 @@ class MainActivity : AppCompatActivity() {
     private fun scanUsbDevices() {
         val devices = usbManager.deviceList
         DiagnosticsStore.clear()
-        DiagnosticsStore.add("USB scan: ${devices.size} device(s)")
+        DiagnosticsStore.add("USB Host scan: ${devices.size} device(s)")
         if (devices.isEmpty()) {
-            binding.connectionStatus.text = "Nenhum dispositivo"
-            binding.deviceDetails.text = "Nenhum dispositivo USB identificado."
-            DiagnosticsStore.add("Nenhum dispositivo USB encontrado")
+            val observation = UsbConnectionInspector.observe(this)
+            binding.connectionStatus.text = observation.state.title
+            binding.deviceDetails.text = observationSummary(observation)
+            DiagnosticsStore.add(
+                "OBSERVED USB_STATE: ${observation.state.name}; " +
+                    "hostDevices=0; accessories=${observation.accessories.size}; " +
+                    "powerSource=${observation.powerSource}"
+            )
             return
         }
 
@@ -202,9 +256,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun refreshUsbState() {
         val devices = usbManager.deviceList
+        val observation = UsbConnectionInspector.observe(this)
         if (devices.isEmpty()) {
-            binding.connectionStatus.text = "Nenhum dispositivo"
-            binding.deviceDetails.text = "Aguardando dispositivo USB..."
+            binding.connectionStatus.text = observation.state.title
+            binding.deviceDetails.text = observationSummary(observation)
             return
         }
 
@@ -218,5 +273,22 @@ class MainActivity : AppCompatActivity() {
         binding.connectionStatus.text =
             if (devices.values.any { usbManager.hasPermission(it) }) "Permissao concedida" else "Permissao pendente"
         binding.deviceDetails.text = details
+    }
+
+    private fun observationSummary(
+        observation: com.ascauto.app.usb.UsbConnectionObservation
+    ): String = buildString {
+        append(observation.state.description)
+        append("\n\nHost devices: ").append(observation.hostDevices.size)
+        append("\nUSB accessories: ").append(observation.accessories.size)
+        append("\nFonte de energia: ").append(observation.powerSource)
+        append("\nEstado de dados/configuracao: nao exposto pelas APIs publicas do Android.")
+        append("\n\n").append(observation.state.recommendation)
+        observation.accessories.forEach {
+            append("\n\nAccessory: ")
+                .append(it.manufacturer ?: "fabricante indisponivel")
+                .append(" / ")
+                .append(it.model ?: "modelo indisponivel")
+        }
     }
 }

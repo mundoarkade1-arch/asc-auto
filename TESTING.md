@@ -1,24 +1,36 @@
 # Testes
 
-Comandos locais:
+Comandos locais no Windows:
 
 ```powershell
 .\gradlew.bat testDebugUnitTest
 .\gradlew.bat lintDebug
 .\gradlew.bat assembleDebug
+.\gradlew.bat connectedDebugAndroidTest
 ```
 
-## Níveis
-- Unitário: estado e regras isoladas.
-- Instrumentado: instalação e permissões em hardware.
-- Homologação física: apenas com evidências no dispositivo.
+O projeto e Android nativo Kotlin/Gradle; `flutter analyze` nao se aplica.
 
-Nenhum teste físico foi realizado nesta entrega.
+## Niveis
+- Unitario: classificacao USB, limites de observacao e avaliacao A-H.
+- Instrumentado: snapshots publicos no dispositivo e integridade do ZIP.
+- Homologacao fisica: somente com Kinup conectada e evidencias da tentativa Android Auto.
 
-## Validacao no POCO
-- Dispositivo identificado: model 22101320G, Android 14/API 34.
-- Instalacao signed 0.1.2 por ADB concluida sem desinstalacao.
-- Inicializacao do pacote confirmada.
-- Testes unitarios, lint, Debug e Release aprovados.
-- Diagnostico so pode ser testado pela interface apos desbloqueio por PIN; a Activity nao foi exportada deliberadamente.
-- Limites fisicos dependem da Kinup.
+## Evidencia do POCO (Android 14/API 34)
+- ADB confirmou o Xiaomi 22101320G autorizado.
+- `dumpsys usb`: `current_functions=MTP`, `connected=true`, `configured=true`, `host_connected=false`, `current_mode=ufp`, `data_role=device`, `usb_data_status=unknown`.
+- `dumpsys battery`: `AC powered=true`, `USB powered=false`. No POCO, a fonte de energia nao representa o estado de dados MTP.
+- O log do sistema proximo de 15:01:30, durante a captura 0.1.6, registrou `USB_STATE=CONNECTED` e `USB_STATE=CONFIGURED`; a captura do app registrou zero UsbDevice Host.
+- Esses comandos ADB rodam como shell de sistema/desenvolvimento e nao podem ser tratados como capacidade do aplicativo.
+- Android Auto 18.1.664444-release esta instalado; a consulta do ASC Auto o ve, mas nao expoe uma sessao ativa.
+- A Kinup nao estava conectada; nenhum teste de cabo, VID/PID, projecao, protocolo, SSL ou autenticacao foi realizado.
+
+## Resultado desta candidata
+- `testDebugUnitTest`: aprovado.
+- `lintDebug`: aprovado.
+- `assembleDebug`: aprovado; APK `com.ascauto.app.debug`, versionName `0.1.7-debug`, versionCode 8.
+- `assembleRelease`: compilado localmente; sem assinatura oficial porque os Secrets nao estao disponiveis no ambiente local.
+- `connectedDebugAndroidTest`: os APKs de teste compilaram, mas nenhum teste iniciou. A instalacao foi cancelada pelo Android/MIUI com `INSTALL_FAILED_USER_RESTRICTED`. Nenhuma restricao foi contornada.
+- Nenhum APK 0.1.7 foi instalado no POCO nesta validacao.
+
+O variant debug usa `com.ascauto.app.debug` para coexistir com a instalacao assinada de producao no POCO sem desinstalar o pacote nem apagar os dados. O artifact release e assinado somente pelo workflow de candidate com Secrets do GitHub; nenhum segredo e lido, modificado ou exposto localmente.

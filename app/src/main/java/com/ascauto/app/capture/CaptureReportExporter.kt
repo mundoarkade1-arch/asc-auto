@@ -6,6 +6,8 @@ import android.os.Build
 import android.os.SystemClock
 import org.json.JSONArray
 import org.json.JSONObject
+import com.ascauto.app.usb.UsbConnectionInspector
+import com.ascauto.app.usb.UsbDiagnosticAssessment
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -40,6 +42,8 @@ object CaptureReportExporter {
             }
 
             val usbManager = context.getSystemService(Context.USB_SERVICE) as UsbManager
+            val usbObservation = UsbConnectionInspector.observe(context)
+            val usbStateJson = UsbConnectionInspector.toJson(usbObservation, "REPORT_EXPORT")
             val devices = JSONArray()
             val persistedDevices = try {
                 JSONArray(repository.deviceDescriptors(session.id))
@@ -50,8 +54,9 @@ object CaptureReportExporter {
                 for (index in 0 until persisted.length()) devices.put(persisted.get(index))
             }
             usbManager.deviceList.values.forEach { device ->
-                val live = UsbCaptureCollector.describeDevice(device)
-                    .put("hasPermission", usbManager.hasPermission(device))
+                val permissionGranted = usbManager.hasPermission(device)
+                val live = UsbCaptureCollector.describeDevice(device, permissionGranted)
+                    .put("hasPermission", permissionGranted)
                     .put("observationSource", "LIVE_DEVICE_LIST")
                 devices.put(live)
             }
@@ -71,19 +76,35 @@ object CaptureReportExporter {
                 .put("appPackage", context.packageName)
                 .put("appVersion", context.packageManager.getPackageInfo(context.packageName, 0).versionName)
             val androidAuto = AndroidAutoPackageInspector.inspect(context)
+            val usbCommunicationErrors = orderedEvents.count {
+                it.severity.equals("ERROR", true) &&
+                    it.component in setOf("USB", "USB_STATE", "USB_ACCESSORY", "USB_PERMISSION")
+            }
+            val diagnosisFindings = UsbDiagnosticAssessment.assess(
+                observation = usbObservation,
+                androidAutoStatus = androidAuto.status.name,
+                androidAutoVisible = androidAuto.visibleToApp,
+                ascCommunicationErrorCount = usbCommunicationErrors
+            )
             sessionInfo
+                .put("usbConnectionState", usbStateJson)
+                .put("usbDataRole", "NOT_EXPOSED_BY_PUBLIC_ANDROID_USB_API")
+                .put("usbConfigurationState", "NOT_EXPOSED_BY_PUBLIC_ANDROID_USB_API")
+                .put("androidAutoSessionEstablishment", "NOT_EXPOSED_BY_PUBLIC_API")
                 .put("androidAutoStatus", androidAuto.status.name)
                 .put("androidAutoVisibleToApp", androidAuto.visibleToApp)
                 .put("androidAutoDetail", androidAuto.detail)
+                .put("androidAutoVersionName", androidAuto.versionName ?: JSONObject.NULL)
+                .put("androidAutoVersionCode", androidAuto.versionCode ?: JSONObject.NULL)
                 .put("androidAutoInstalledLegacy",
                     androidAuto.status == AndroidAutoPackageInspector.Status.INSTALLED_AND_VISIBLE)
                 .put("homologationSummary", JSONObject()
                     .put("usbCaptureTest", "EXECUTADO")
                     .put("usbCaptureResult",
-                        if (usbManager.deviceList.isEmpty() &&
-                            persistedDevices.length() == 0)
-                            "INCONCLUSIVO"
-                        else "OBSERVADO")
+                        if (usbObservation.hostDevices.isNotEmpty() ||
+                            usbObservation.accessories.isNotEmpty())
+                            "OBJETO_USB_PUBLICO_OBSERVADO"
+                        else "INCONCLUSIVO_SEM_OBJETO_HOST_ACCESSORY")
                     .put("kinupConnectionTest", "NAO_REALIZADO")
                     .put("kinupCompatibility", "INCONCLUSIVA")
                     .put("androidAutoPackageTest", androidAuto.status.name)
@@ -104,12 +125,27 @@ object CaptureReportExporter {
                 appendLine("Ended: ${session.endedAtMs?.let(::iso) ?: "not finished"}")
                 appendLine("Duration: ${durationMs(session)} ms")
                 appendLine("Events: ${orderedEvents.size}")
-                appendLine("USB devices currently visible: ${usbManager.deviceList.size}")
+                appendLine("USB diagnostic state: ${usbObservation.state.name}")
+                appendLine("USB diagnostic summary: ${usbObservation.state.description}")
+                appendLine("USB Host devices enumerated: ${usbObservation.hostDevices.size}")
+                appendLine("USB accessories visible: ${usbObservation.accessories.size}")
+                appendLine("Battery power source: ${usbObservation.powerSource}")
+                appendLine("USB data role/configuration: not exposed by public Android USB APIs")
                 appendLine("USB Host feature: ${context.packageManager.hasSystemFeature("android.hardware.usb.host")}")
                 appendLine("USB Accessory feature: ${context.packageManager.hasSystemFeature("android.hardware.usb.accessory")}")
                 appendLine("Android Auto package status: ${androidAuto.status.name}")
                 appendLine("Android Auto visible to app: ${androidAuto.visibleToApp}")
+                appendLine("Android Auto package version: ${androidAuto.versionName ?: "not available"}")
                 appendLine("Android Auto detail: ${androidAuto.detail}")
+                appendLine("Android Auto session state: not exposed by public APIs")
+                appendLine("Kinup compatibility: inconclusive; physical receiver test not performed by this app")
+                diagnosisFindings.forEach {
+                    appendLine(
+                        "Finding ${it.category}: ${it.status}; ${it.confidence}; " +
+                            "source=${it.source}; evidence=${it.evidence}; " +
+                            "recommendation=${it.recommendation}"
+                    )
+                }
             }
 
             val errors = buildString {
@@ -133,6 +169,8 @@ Files:
 - report.html: visual summary
 - events.json: ordered USB and application events
 - usb_devices.json: descriptors observed by Android public APIs
+- usb_state.json: public USB, power-source, and enumeration snapshot
+- diagnosis.json: findings with evidence, timestamp, source, confidence and next action
 - session_info.json: device, app and session metadata
 - diagnostics.txt: technical summary
 - errors.txt: warnings and failures
@@ -144,16 +182,21 @@ Interpretation:
 - "observed" means the Android API returned the value.
 - "inferred" means a cautious interpretation, not proof.
 - "not accessible" means Android or the app API does not expose the data.
+- An empty UsbManager Host list does not prove that the phone is physically disconnected.
+- BatteryManager reports power source, not USB data role or negotiated configuration.
+- Android Auto package visibility does not prove that a projection session is active.
 
 The report intentionally does not contain private keys, passwords or tokens.
 """.trimIndent()
 
-            val html = reportHtml(session, orderedEvents, usbManager.deviceList.size)
+            val html = reportHtml(session, orderedEvents, usbObservation)
 
             ZipOutputStream(file.outputStream().buffered()).use { zip ->
                 writeZip(zip, "report.html", html)
                 writeZip(zip, "events.json", eventArray.toString(2))
                 writeZip(zip, "usb_devices.json", devices.toString(2))
+                writeZip(zip, "usb_state.json", usbStateJson.toString(2))
+                writeZip(zip, "diagnosis.json", UsbDiagnosticAssessment.toJson(diagnosisFindings).toString(2))
                 writeZip(zip, "session_info.json", sessionInfo.toString(2))
                 writeZip(zip, "diagnostics.txt", diagnostics)
                 writeZip(zip, "errors.txt", errors)
@@ -189,8 +232,11 @@ The report intentionally does not contain private keys, passwords or tokens.
         SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSXXX", Locale.US)
             .format(Date(timeMs))
 
-    private fun reportHtml(session: CaptureSession, events: List<CaptureEvent>,
-                           usbCount: Int): String {
+    private fun reportHtml(
+        session: CaptureSession,
+        events: List<CaptureEvent>,
+        usbObservation: com.ascauto.app.usb.UsbConnectionObservation
+    ): String {
         val rows = events.joinToString("") { event ->
             "<tr><td>${escape(iso(event.wallTimeMs))}</td><td>${escape(event.component)}</td>" +
                 "<td>${escape(event.severity)}</td><td>${escape(event.eventType)}</td>" +
@@ -203,7 +249,10 @@ The report intentionally does not contain private keys, passwords or tokens.
 <p>Inicio: ${escape(iso(session.startedAtMs))}</p>
 <p>Estado: ${escape(session.state)}</p>
 <p>Eventos: ${events.size}</p>
-<p>Dispositivos USB visiveis: $usbCount</p>
+<p>Diagnostico USB: ${escape(usbObservation.state.title)}</p>
+<p>${escape(usbObservation.state.description)}</p>
+<p>Objetos Host visiveis: ${usbObservation.hostDevices.size}; accessories: ${usbObservation.accessories.size}; fonte de energia: ${usbObservation.powerSource}</p>
+<p>O papel USB de dados/configuracao e a sessao Android Auto nao sao expostos por APIs publicas usadas pelo ASC Auto.</p>
 <table><tr><th>Horario</th><th>Componente</th><th>Severidade</th><th>Evento</th><th>Detalhes</th></tr>$rows</table>
 </html>
 """.trimIndent()

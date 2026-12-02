@@ -46,3 +46,12 @@
 - Consulta Android Auto limitada a packageName especifico e queries.
 - Distincao entre pacote visivel, nao encontrado e consulta inconclusiva.
 - Resumo de homologacao com estados executado, observado e inconclusivo.
+
+## 0.1.7 - candidata de auditoria USB (nao publicada)
+- Corrige a interpretacao de lista Host vazia: nao significa desconexao fisica.
+- Distingue objetos USB Host, UsbAccessory e fonte de energia USB sem inferir papel de dados.
+- Substitui polling de 1,5 s por eventos publicos e snapshots com deduplicacao de estado.
+- Adiciona `usb_state.json` e `diagnosis.json` com status, evidencia, origem, horario, confianca e proxima acao.
+- Explicita que papel USB negociado, estado `configured` e sessao interna Android Auto nao estao disponiveis por APIs publicas do app.
+- Adiciona testes unitarios e instrumentados para classificacao e relatorios.
+- Ainda sem homologacao fisica na Kinup; nao afirma compatibilidade Android Auto.
