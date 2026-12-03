@@ -131,7 +131,6 @@ class ReportHistoryActivity : AppCompatActivity() {
             })
         }
         row.addView(actions)
-        list.addView(row)
         return row
     }
 
