@@ -47,9 +47,12 @@ class MainActivity : AppCompatActivity() {
                 UsbManager.ACTION_USB_ACCESSORY_DETACHED,
                 Intent.ACTION_BATTERY_CHANGED,
                 Intent.ACTION_POWER_CONNECTED,
-                Intent.ACTION_POWER_DISCONNECTED,
+                Intent.ACTION_POWER_DISCONNECTED -> refreshUsbState()
                 ACTION_USB_PERMISSION,
-                CaptureService.ACTION_USB_PERMISSION -> refreshUsbState()
+                CaptureService.ACTION_USB_PERMISSION -> {
+                    recordUsbPermissionResult(intent)
+                    refreshUsbState()
+                }
             }
         }
     }
@@ -251,6 +254,25 @@ class MainActivity : AppCompatActivity() {
         )
         usbManager.requestPermission(device, permissionIntent)
         DiagnosticsStore.add("Solicitando permissao USB para VID=${device.vendorId} PID=${device.productId}")
+    }
+
+    private fun recordUsbPermissionResult(intent: Intent) {
+        val device = if (Build.VERSION.SDK_INT >= 33) {
+            intent.getParcelableExtra(UsbManager.EXTRA_DEVICE, UsbDevice::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            intent.getParcelableExtra<UsbDevice>(UsbManager.EXTRA_DEVICE)
+        }
+        val result = when {
+            !intent.hasExtra(UsbManager.EXTRA_PERMISSION_GRANTED) -> "UNKNOWN"
+            intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false) -> "GRANTED"
+            else -> "DENIED"
+        }
+        val deviceDetails = device?.let {
+            "device=${it.deviceName}; VID=0x${it.vendorId.toString(16).uppercase()}; " +
+                "PID=0x${it.productId.toString(16).uppercase()}"
+        } ?: "device=unknown"
+        DiagnosticsStore.add("USB_PERMISSION_$result: $deviceDetails")
     }
 
     private fun refreshUsbState() {

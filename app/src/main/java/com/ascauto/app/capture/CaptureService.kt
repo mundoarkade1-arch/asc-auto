@@ -72,8 +72,17 @@ class CaptureService : Service() {
                         context, repository, session, accessory
                     )
                 ACTION_USB_PERMISSION ->
-                    UsbCaptureCollector.recordPermission(context, repository, session, device,
-                        intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false))
+                    UsbCaptureCollector.recordPermissionResult(
+                        context,
+                        repository,
+                        session,
+                        device,
+                        if (intent.hasExtra(UsbManager.EXTRA_PERMISSION_GRANTED)) {
+                            intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)
+                        } else {
+                            null
+                        }
+                    )
             }
             if (intent.action == UsbManager.ACTION_USB_DEVICE_ATTACHED ||
                 intent.action == UsbManager.ACTION_USB_ACCESSORY_ATTACHED

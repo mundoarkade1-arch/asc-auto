@@ -189,16 +189,32 @@ object UsbCaptureCollector {
 
     fun recordPermission(context: Context, repository: CaptureRepository, session: CaptureSession,
                          device: UsbDevice?, granted: Boolean) {
+        recordPermissionResult(context, repository, session, device, granted)
+    }
+
+    fun recordPermissionResult(
+        context: Context,
+        repository: CaptureRepository,
+        session: CaptureSession,
+        device: UsbDevice?,
+        granted: Boolean?
+    ) {
         val now = System.currentTimeMillis()
         val details = JSONObject()
             .put("deviceName", device?.deviceName)
             .put("vendorId", device?.vendorId)
             .put("productId", device?.productId)
-            .put("granted", granted)
+            .put("granted", granted ?: JSONObject.NULL)
+        val eventType = when (granted) {
+            true -> "USB_PERMISSION_GRANTED"
+            false -> "USB_PERMISSION_DENIED"
+            null -> "USB_PERMISSION_RESULT_UNKNOWN"
+        }
         repository.recordEventDeduplicated(CaptureEvent(
             sessionId = session.id, wallTimeMs = now, monotonicNs = SystemClock.elapsedRealtimeNanos(),
-            component = "USB_PERMISSION", severity = if (granted) "INFO" else "WARNING",
-            eventType = if (granted) "USB_PERMISSION_GRANTED" else "USB_PERMISSION_DENIED",
+            component = "USB_PERMISSION",
+            severity = if (granted == false) "WARNING" else "INFO",
+            eventType = eventType,
             detailsJson = details.toString()
         ))
     }

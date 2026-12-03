@@ -14,6 +14,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.json.JSONObject
 import java.io.File
 import java.util.zip.ZipFile
 
@@ -113,6 +114,23 @@ class CaptureInstrumentedTest {
         assertNull(result.file)
         assertNotNull(result.error)
         blockedCache.delete()
+    }
+
+    @Test
+    fun deniedAndMissingPermissionResultsRemainDistinct() {
+        val session = repository.startSession(40_000, 400)
+        UsbCaptureCollector.recordPermissionResult(context, repository, session, null, false)
+        UsbCaptureCollector.recordPermissionResult(context, repository, session, null, null)
+
+        val permissionEvents = repository.events(session.id)
+            .filter { it.component == "USB_PERMISSION" }
+
+        assertEquals(
+            listOf("USB_PERMISSION_DENIED", "USB_PERMISSION_RESULT_UNKNOWN"),
+            permissionEvents.map { it.eventType }
+        )
+        assertEquals(false, JSONObject(permissionEvents[0].detailsJson).getBoolean("granted"))
+        assertTrue(JSONObject(permissionEvents[1].detailsJson).isNull("granted"))
     }
 
     @Test
