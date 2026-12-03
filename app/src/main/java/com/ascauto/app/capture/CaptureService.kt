@@ -17,7 +17,9 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.ascauto.app.R
 import com.ascauto.app.capture.HomologationCaptureActivity
+import com.ascauto.app.diagnostics.DiagnosticsStore
 import com.ascauto.app.usb.UsbConnectionInspector
+import com.ascauto.app.usb.UsbMonitorStatus
 import org.json.JSONObject
 
 class CaptureService : Service() {
@@ -33,6 +35,7 @@ class CaptureService : Service() {
     private lateinit var repository: CaptureRepository
     private var activeSession: CaptureSession? = null
     private var lastUsbFingerprint: String? = null
+    private var usbMonitorStatus = UsbMonitorStatus(receiverRegistered = false)
     private var finishing = false
 
     private val usbReceiver = object : BroadcastReceiver() {
@@ -95,7 +98,29 @@ class CaptureService : Service() {
             addAction(Intent.ACTION_POWER_CONNECTED)
             addAction(Intent.ACTION_POWER_DISCONNECTED)
         }
-        ContextCompat.registerReceiver(this, usbReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        try {
+            ContextCompat.registerReceiver(
+                this, usbReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+            usbMonitorStatus = UsbMonitorStatus(receiverRegistered = true)
+            DiagnosticsStore.add("USB_MONITOR_RECEIVER_REGISTERED")
+        } catch (error: SecurityException) {
+            usbMonitorStatus = UsbMonitorStatus(
+                receiverRegistered = false,
+                initializationError = error.javaClass.simpleName
+            )
+            DiagnosticsStore.add(
+                "USB_MONITOR_RECEIVER_INITIALIZATION_FAILED: ${error.javaClass.simpleName}"
+            )
+        } catch (error: IllegalArgumentException) {
+            usbMonitorStatus = UsbMonitorStatus(
+                receiverRegistered = false,
+                initializationError = error.javaClass.simpleName
+            )
+            DiagnosticsStore.add(
+                "USB_MONITOR_RECEIVER_INITIALIZATION_FAILED: ${error.javaClass.simpleName}"
+            )
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -107,6 +132,7 @@ class CaptureService : Service() {
                     activeSession = it
                 }
                 startForeground(3001, notification("Captura em andamento"))
+                recordUsbMonitorStatus(activeSession!!)
                 recordSystemSnapshot("SESSION_START_REQUESTED")
                 recordUsbObservation(activeSession!!, "SESSION_START", force = true)
                 recordVisibleUsbObjects(activeSession!!)
@@ -125,6 +151,7 @@ class CaptureService : Service() {
                     repository.resumeSession(refreshed)
                     activeSession = activeSession()?.copy(state = "RUNNING")
                     startForeground(3001, notification("Captura retomada"))
+                    activeSession?.let(::recordUsbMonitorStatus)
                     recordSystemSnapshot("SESSION_RESUMED")
                     activeSession?.let {
                         recordUsbObservation(it, "SESSION_RESUMED", force = true)
@@ -145,6 +172,7 @@ class CaptureService : Service() {
         if (intent?.action == null && activeSession != null) {
             startForeground(3001, notification("Captura em andamento"))
             activeSession?.let {
+                recordUsbMonitorStatus(it)
                 recordSystemSnapshot("SERVICE_RESTORED")
                 recordUsbObservation(it, "SERVICE_RESTORED", force = true)
                 recordVisibleUsbObjects(it)
@@ -170,9 +198,14 @@ class CaptureService : Service() {
                 ))
             }
         }
-        try {
-            unregisterReceiver(usbReceiver)
-        } catch (_: IllegalArgumentException) {
+        if (usbMonitorStatus.receiverRegistered) {
+            try {
+                unregisterReceiver(usbReceiver)
+            } catch (error: IllegalArgumentException) {
+                DiagnosticsStore.add(
+                    "USB_MONITOR_RECEIVER_UNREGISTER_FAILED: ${error.javaClass.simpleName}"
+                )
+            }
         }
         repository.close()
         super.onDestroy()
@@ -224,6 +257,7 @@ class CaptureService : Service() {
             .put("androidAutoVersionName", androidAuto.versionName ?: JSONObject.NULL)
             .put("androidAutoVersionCode", androidAuto.versionCode ?: JSONObject.NULL)
             .put("captureService", "FOREGROUND_CONNECTED_DEVICE")
+            .put("usbMonitor", usbMonitorStatus.toJson())
         repository.recordEvent(CaptureEvent(
             sessionId = session.id, wallTimeMs = System.currentTimeMillis(),
             monotonicNs = SystemClock.elapsedRealtimeNanos(), component = "ANDROID",
@@ -279,7 +313,22 @@ class CaptureService : Service() {
             component = "USB_STATE",
             severity = "INFO",
             eventType = if (force) "USB_STATE_SNAPSHOT" else "USB_STATE_CHANGED",
-            detailsJson = UsbConnectionInspector.toJson(observation, trigger).toString()
+            detailsJson = UsbConnectionInspector.toJson(observation, trigger)
+                .put("monitorStatus", usbMonitorStatus.toJson())
+                .toString()
+        ))
+    }
+
+    private fun recordUsbMonitorStatus(session: CaptureSession) {
+        val failed = usbMonitorStatus.state == "INITIALIZATION_FAILED"
+        repository.recordEventDeduplicated(CaptureEvent(
+            sessionId = session.id,
+            wallTimeMs = System.currentTimeMillis(),
+            monotonicNs = SystemClock.elapsedRealtimeNanos(),
+            component = "USB_MONITOR",
+            severity = if (failed) "ERROR" else "INFO",
+            eventType = "USB_MONITOR_RECEIVER_${usbMonitorStatus.state}",
+            detailsJson = usbMonitorStatus.toJson().toString()
         ))
     }
 }

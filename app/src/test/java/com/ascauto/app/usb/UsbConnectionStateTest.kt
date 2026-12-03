@@ -1,6 +1,7 @@
 package com.ascauto.app.usb
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -51,5 +52,34 @@ class UsbConnectionStateTest {
             UsbConnectionState.HOST_DEVICE_VISIBLE,
             UsbConnectionState.classify(1, 1, UsbPowerSource.USB, true)
         )
+    }
+
+    @Test
+    fun hostDeviceWithoutPermissionIsStillVisibleButPermissionIsNotGranted() {
+        val device = UsbHostDeviceObservation(
+            deviceName = "/dev/bus/usb/001/002",
+            vendorId = 0x1234,
+            productId = 0x5678,
+            deviceClass = 0,
+            deviceSubclass = 0,
+            interfaceCount = 1,
+            permissionGranted = false
+        )
+
+        val observation = UsbConnectionObservation(
+            observedAtMs = 1_000,
+            monotonicNanos = 2_000,
+            hostDevices = listOf(device),
+            accessories = emptyList(),
+            powerSource = UsbPowerSource.UNKNOWN,
+            chargingState = UsbChargingState.UNKNOWN,
+            batteryPluggedRaw = null,
+            batteryObservationAvailable = false,
+            hostModeSupported = true,
+            accessoryModeSupported = true
+        )
+
+        assertEquals(UsbConnectionState.HOST_DEVICE_VISIBLE, observation.state)
+        assertFalse(observation.hostDevices.single().permissionGranted)
     }
 }

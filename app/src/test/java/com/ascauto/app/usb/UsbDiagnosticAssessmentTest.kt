@@ -57,4 +57,5 @@ class UsbDiagnosticAssessmentTest {
         assertTrue(finding.confidence.contains("LOW"))
         assertTrue(finding.description.contains("not proof"))
     }
+
 }

@@ -80,7 +80,6 @@ class DiagnosticsActivity : AppCompatActivity() {
     }
 
     private fun refreshDiagnostics() {
-        DiagnosticsStore.clear()
         val usbManager = getSystemService(USB_SERVICE) as UsbManager
         val devices = usbManager.deviceList
         val usbObservation = UsbConnectionInspector.observe(this)

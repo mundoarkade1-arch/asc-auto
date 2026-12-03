@@ -1,16 +1,20 @@
 package com.ascauto.app.capture
 
 import android.content.Context
+import android.content.ContextWrapper
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import android.hardware.usb.UsbManager
 import com.ascauto.app.usb.UsbConnectionInspector
 import com.ascauto.app.usb.UsbConnectionState
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.File
 import java.util.zip.ZipFile
 
 @RunWith(AndroidJUnit4::class)
@@ -90,6 +94,25 @@ class CaptureInstrumentedTest {
         assertTrue(first > 0)
         assertEquals(-1, duplicate)
         assertEquals(2, repository.eventCount(session.id))
+        repository.close()
+        repository = CaptureRepository(context)
+        assertEquals(2, repository.eventCount(session.id))
+    }
+
+    @Test
+    fun exportFailureIsReturnedInsteadOfReportedAsSuccess() {
+        val session = repository.startSession(30_000, 300)
+        val blockedCache = File(context.cacheDir, "blocked-cache-${System.nanoTime()}")
+        blockedCache.writeText("not a directory")
+        val failingContext = object : ContextWrapper(context) {
+            override fun getCacheDir(): File = blockedCache
+        }
+
+        val result = CaptureReportExporter.export(failingContext, repository, session)
+
+        assertNull(result.file)
+        assertNotNull(result.error)
+        blockedCache.delete()
     }
 
     @Test
@@ -102,5 +125,11 @@ class CaptureInstrumentedTest {
         assertEquals("NOT_EXPOSED_BY_PUBLIC_ANDROID_USB_API",
             UsbConnectionInspector.toJson(observation, "INSTRUMENTED_TEST")
                 .getString("usbDataRole"))
+        val snapshot = UsbConnectionInspector.toJson(observation, "INSTRUMENTED_TEST")
+        assertEquals(
+            "NOT_EXPOSED_BY_PUBLIC_ANDROID_USB_API",
+            snapshot.getString("usbConfigurationState")
+        )
+        assertEquals("NOT_USED_AS_A_PUBLIC_API", snapshot.getString("usbStateBroadcast"))
     }
 }

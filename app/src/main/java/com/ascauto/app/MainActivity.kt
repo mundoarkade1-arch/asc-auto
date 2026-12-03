@@ -206,7 +206,6 @@ class MainActivity : AppCompatActivity() {
 
     private fun scanUsbDevices() {
         val devices = usbManager.deviceList
-        DiagnosticsStore.clear()
         DiagnosticsStore.add("USB Host scan: ${devices.size} device(s)")
         if (devices.isEmpty()) {
             val observation = UsbConnectionInspector.observe(this)
