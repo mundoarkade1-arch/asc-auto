@@ -23,6 +23,7 @@ import com.ascauto.app.update.UpdateActivity
 import com.ascauto.app.update.UpdateChecker
 import com.ascauto.app.usb.UsbConnectionManager
 import com.ascauto.app.usb.UsbConnectionInspector
+import com.ascauto.app.usb.UsbPermissionResult
 import com.ascauto.app.capture.CaptureRepository
 import com.ascauto.app.capture.UsbCaptureCollector
 import com.ascauto.app.capture.CaptureService
@@ -263,16 +264,15 @@ class MainActivity : AppCompatActivity() {
             @Suppress("DEPRECATION")
             intent.getParcelableExtra<UsbDevice>(UsbManager.EXTRA_DEVICE)
         }
-        val result = when {
-            !intent.hasExtra(UsbManager.EXTRA_PERMISSION_GRANTED) -> "UNKNOWN"
-            intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false) -> "GRANTED"
-            else -> "DENIED"
-        }
+        val result = UsbPermissionResult.fromPermissionExtra(
+            intent.hasExtra(UsbManager.EXTRA_PERMISSION_GRANTED),
+            intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)
+        )
         val deviceDetails = device?.let {
             "device=${it.deviceName}; VID=0x${it.vendorId.toString(16).uppercase()}; " +
                 "PID=0x${it.productId.toString(16).uppercase()}"
         } ?: "device=unknown"
-        DiagnosticsStore.add("USB_PERMISSION_$result: $deviceDetails")
+        DiagnosticsStore.add("USB_PERMISSION_${result.name}: $deviceDetails")
     }
 
     private fun refreshUsbState() {

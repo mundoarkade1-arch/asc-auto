@@ -5,6 +5,7 @@ import android.hardware.usb.UsbAccessory
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
 import android.os.SystemClock
+import com.ascauto.app.usb.UsbPermissionResult
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -189,7 +190,13 @@ object UsbCaptureCollector {
 
     fun recordPermission(context: Context, repository: CaptureRepository, session: CaptureSession,
                          device: UsbDevice?, granted: Boolean) {
-        recordPermissionResult(context, repository, session, device, granted)
+        recordPermissionResult(
+            context,
+            repository,
+            session,
+            device,
+            if (granted) UsbPermissionResult.GRANTED else UsbPermissionResult.DENIED
+        )
     }
 
     fun recordPermissionResult(
@@ -197,23 +204,23 @@ object UsbCaptureCollector {
         repository: CaptureRepository,
         session: CaptureSession,
         device: UsbDevice?,
-        granted: Boolean?
+        result: UsbPermissionResult
     ) {
         val now = System.currentTimeMillis()
         val details = JSONObject()
             .put("deviceName", device?.deviceName)
             .put("vendorId", device?.vendorId)
             .put("productId", device?.productId)
-            .put("granted", granted ?: JSONObject.NULL)
-        val eventType = when (granted) {
-            true -> "USB_PERMISSION_GRANTED"
-            false -> "USB_PERMISSION_DENIED"
-            null -> "USB_PERMISSION_RESULT_UNKNOWN"
+            .put("granted", result.granted ?: JSONObject.NULL)
+        val eventType = when (result) {
+            UsbPermissionResult.GRANTED -> "USB_PERMISSION_GRANTED"
+            UsbPermissionResult.DENIED -> "USB_PERMISSION_DENIED"
+            UsbPermissionResult.UNKNOWN -> "USB_PERMISSION_RESULT_UNKNOWN"
         }
         repository.recordEventDeduplicated(CaptureEvent(
             sessionId = session.id, wallTimeMs = now, monotonicNs = SystemClock.elapsedRealtimeNanos(),
             component = "USB_PERMISSION",
-            severity = if (granted == false) "WARNING" else "INFO",
+            severity = if (result == UsbPermissionResult.DENIED) "WARNING" else "INFO",
             eventType = eventType,
             detailsJson = details.toString()
         ))

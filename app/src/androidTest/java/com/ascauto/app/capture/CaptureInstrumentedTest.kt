@@ -7,6 +7,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import android.hardware.usb.UsbManager
 import com.ascauto.app.usb.UsbConnectionInspector
 import com.ascauto.app.usb.UsbConnectionState
+import com.ascauto.app.usb.UsbPermissionResult
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -119,8 +120,12 @@ class CaptureInstrumentedTest {
     @Test
     fun deniedAndMissingPermissionResultsRemainDistinct() {
         val session = repository.startSession(40_000, 400)
-        UsbCaptureCollector.recordPermissionResult(context, repository, session, null, false)
-        UsbCaptureCollector.recordPermissionResult(context, repository, session, null, null)
+        UsbCaptureCollector.recordPermissionResult(
+            context, repository, session, null, UsbPermissionResult.DENIED
+        )
+        UsbCaptureCollector.recordPermissionResult(
+            context, repository, session, null, UsbPermissionResult.UNKNOWN
+        )
 
         val permissionEvents = repository.events(session.id)
             .filter { it.component == "USB_PERMISSION" }

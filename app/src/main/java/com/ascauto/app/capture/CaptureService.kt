@@ -20,6 +20,7 @@ import com.ascauto.app.capture.HomologationCaptureActivity
 import com.ascauto.app.diagnostics.DiagnosticsStore
 import com.ascauto.app.usb.UsbConnectionInspector
 import com.ascauto.app.usb.UsbMonitorStatus
+import com.ascauto.app.usb.UsbPermissionResult
 import org.json.JSONObject
 
 class CaptureService : Service() {
@@ -77,11 +78,10 @@ class CaptureService : Service() {
                         repository,
                         session,
                         device,
-                        if (intent.hasExtra(UsbManager.EXTRA_PERMISSION_GRANTED)) {
+                        UsbPermissionResult.fromPermissionExtra(
+                            intent.hasExtra(UsbManager.EXTRA_PERMISSION_GRANTED),
                             intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)
-                        } else {
-                            null
-                        }
+                        )
                     )
             }
             if (intent.action == UsbManager.ACTION_USB_DEVICE_ATTACHED ||
