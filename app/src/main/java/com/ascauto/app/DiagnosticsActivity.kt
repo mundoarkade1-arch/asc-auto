@@ -163,7 +163,7 @@ class DiagnosticsActivity : AppCompatActivity() {
         try {
             ReportExportManager.share(this, report, "text/plain")
             ReportExportManager.addHistory(
-                this, report.name, "Diagnostico", report, "text/plain", "COMPARTILHADO"
+                this, report.name, "Diagnostico", report, "text/plain", "SELETOR_ABERTO"
             )
         } catch (error: Exception) {
             binding.diagnosticLog.append("\nSHARE_ERROR: ${error.message}")

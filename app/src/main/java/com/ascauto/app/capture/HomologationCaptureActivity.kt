@@ -218,7 +218,7 @@ class HomologationCaptureActivity : AppCompatActivity() {
         try {
             ReportExportManager.share(this, file, "application/zip")
             ReportExportManager.addHistory(
-                this, file.name, "ZIP", file, "application/zip", "COMPARTILHADO"
+                this, file.name, "ZIP", file, "application/zip", "SELETOR_ABERTO"
             )
             binding.captureAlert.text = "Escolha o aplicativo para compartilhar."
         } catch (error: Exception) {
