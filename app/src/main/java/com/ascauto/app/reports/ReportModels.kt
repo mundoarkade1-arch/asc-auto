@@ -11,3 +11,6 @@ data class ReportHistoryEntry(
     val savedUri: String?,
     val mimeType: String
 )
+
+internal fun reportHistoryStateLabel(state: String): String =
+    if (state == "COMPARTILHADO") "COMPARTILHAMENTO NAO CONFIRMADO (registro legado)" else state

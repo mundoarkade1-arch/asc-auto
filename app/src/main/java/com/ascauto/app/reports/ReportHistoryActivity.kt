@@ -86,7 +86,7 @@ class ReportHistoryActivity : AppCompatActivity() {
             setTextColor(0xFFF4F7FB.toInt())
         })
         row.addView(TextView(this).apply {
-            text = "Estado: ${entry.state}${if (!available) " - arquivo indisponivel" else ""}"
+            text = "Estado: ${reportHistoryStateLabel(entry.state)}${if (!available) " - arquivo indisponivel" else ""}"
             setTextColor(if (available) 0xFFC8D0DA.toInt() else 0xFFF0B35A.toInt())
         })
         val actions = LinearLayout(this).apply {

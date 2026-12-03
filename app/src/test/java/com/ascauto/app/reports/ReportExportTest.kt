@@ -10,6 +10,15 @@ import java.util.zip.ZipOutputStream
 
 class ReportExportTest {
     @Test
+    fun legacyShareStateIsNotShownAsConfirmed() {
+        assertEquals(
+            "COMPARTILHAMENTO NAO CONFIRMADO (registro legado)",
+            reportHistoryStateLabel("COMPARTILHADO")
+        )
+        assertEquals("SALVO", reportHistoryStateLabel("SALVO"))
+    }
+
+    @Test
     fun suggestedNamesContainDateAndExtension() {
         val zipName = ReportExportManager.suggestedName("ASC-Auto-Homologacao", "zip")
         val txtName = ReportExportManager.suggestedName("ASC-Auto-Diagnostico", "txt")
